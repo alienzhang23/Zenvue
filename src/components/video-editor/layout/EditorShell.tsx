@@ -371,6 +371,14 @@ export function EditorShell(props: Props) {
 						}}
 					/>
 					<EditorPreviewPanel
+						canUndo={history.canUndo}
+						canRedo={history.canRedo}
+						handleUndo={history.handleUndo}
+						handleRedo={history.handleRedo}
+						handleDeleteClip={() => {
+							if (timeline.selectedClipId)
+								settingsPanelProps.onClipDelete?.(timeline.selectedClipId);
+						}}
 						t={t}
 						videoPath={project.videoPath}
 						previewVersion={ui.previewVersion}

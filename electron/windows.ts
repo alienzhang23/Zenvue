@@ -77,10 +77,14 @@ function updateConfirmedSelectionState() {
 	);
 	confirmedSelectionCancellation.setActive(active);
 	areaRecordingBorderStyle["--hint-display"] = active ? "block" : "none";
+	const geometryDisplay = capturePickerWindows.some((picker) => !picker.isDestroyed())
+		? "none"
+		: "block";
+	areaRecordingBorderStyle["--geometry-display"] = geometryDisplay;
 	if (win && !win.isDestroyed() && !win.webContents.isLoadingMainFrame()) {
 		void win.webContents
 			.executeJavaScript(
-				`document.documentElement.style.setProperty('--hint-display', ${JSON.stringify(active ? "block" : "none")});`,
+				`document.documentElement.style.setProperty('--hint-display', ${JSON.stringify(active ? "block" : "none")}); document.documentElement.style.setProperty('--geometry-display', ${JSON.stringify(geometryDisplay)});`,
 			)
 			.catch(() => {});
 	}
@@ -1352,6 +1356,7 @@ export function closeCapturePickerWindows(): void {
 	for (const win of windows) {
 		if (!win.isDestroyed()) win.close();
 	}
+	updateConfirmedSelectionState();
 }
 
 /** Keep the existing recording HUD above the editable selection, including full-screen picks. */
@@ -1404,6 +1409,9 @@ export function showAreaRecordingBorder(area: {
 		"--hint-x": `${hintDisplay.x - left + hintDisplay.width / 2}px`,
 		"--hint-y": `${hintDisplay.y - top + 32}px`,
 		"--hint-width": `${Math.max(200, hintDisplay.width - 48)}px`,
+		"--geometry-display": capturePickerWindows.some((picker) => !picker.isDestroyed())
+			? "none"
+			: "block",
 		"--hint-display": !hudCaptureStarting && !hudOverlayRecordingActive ? "block" : "none",
 	};
 	const applyStyle = (target: BrowserWindow) =>
@@ -1465,6 +1473,7 @@ export function showAreaRecordingBorder(area: {
 	const html = `<!DOCTYPE html><html><head><style>
 html,body{margin:0;height:100%;background:transparent;overflow:hidden}
 div{position:fixed;pointer-events:none;box-sizing:border-box}
+.shade,.border{display:var(--geometry-display,block)}
 .shade{background:rgba(0,0,0,.45)}
 .top{left:0;right:0;top:0;height:max(0px,var(--y))}
 .bottom{left:0;right:0;top:calc(var(--y) + var(--h));bottom:0}

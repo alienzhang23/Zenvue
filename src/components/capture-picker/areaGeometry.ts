@@ -71,3 +71,70 @@ export function frontmostAt<T extends { rect: AreaRect }>(
 ): T | null {
 	return entries.find((entry) => rectContains(entry.rect, x, y)) ?? null;
 }
+
+/** Fits a preset inside the existing selection, keeping its center. */
+export function fitAreaAspectRatio(rect: AreaRect, ratio: number, bounds?: Bounds): AreaRect {
+	let width = Math.max(
+		Math.min(rect.width, rect.height * ratio),
+		MIN_AREA_SIZE,
+		MIN_AREA_SIZE * ratio,
+	);
+	if (bounds) width = Math.min(width, bounds.width, bounds.height * ratio);
+	const height = width / ratio;
+	const x = rect.x + (rect.width - width) / 2;
+	const y = rect.y + (rect.height - height) / 2;
+	return {
+		x: Math.round(bounds ? clamp(x, 0, bounds.width - width) : x),
+		y: Math.round(bounds ? clamp(y, 0, bounds.height - height) : y),
+		width: Math.round(width),
+		height: Math.round(height),
+	};
+}
+
+/** Keeps the opposite corner fixed; edge handles scale about the other edge's midpoint. */
+export function resizeAreaRectWithRatio(
+	rect: AreaRect,
+	handle: AreaHandle,
+	dx: number,
+	dy: number,
+	bounds: Bounds,
+	ratio: number,
+): AreaRect {
+	const horizontal = handle.includes("w") || handle.includes("e");
+	const vertical = handle.includes("n") || handle.includes("s");
+	const sx = handle.includes("w") ? -1 : 1;
+	const sy = handle.includes("n") ? -1 : 1;
+	const anchorX = horizontal ? (sx < 0 ? rect.x + rect.width : rect.x) : rect.x + rect.width / 2;
+	const anchorY = vertical ? (sy < 0 ? rect.y + rect.height : rect.y) : rect.y + rect.height / 2;
+	const widthFromX = rect.width + sx * dx;
+	const widthFromY = (rect.height + sy * dy) * ratio;
+	let width = !horizontal
+		? widthFromY
+		: !vertical
+			? widthFromX
+			: Math.abs(dx) >= Math.abs(dy * ratio)
+				? widthFromX
+				: widthFromY;
+	const maxWidth = horizontal
+		? sx < 0
+			? anchorX
+			: bounds.width - anchorX
+		: 2 * Math.min(anchorX, bounds.width - anchorX);
+	const maxHeight = vertical
+		? sy < 0
+			? anchorY
+			: bounds.height - anchorY
+		: 2 * Math.min(anchorY, bounds.height - anchorY);
+	width = Math.min(
+		Math.max(width, Math.max(MIN_AREA_SIZE, MIN_AREA_SIZE * ratio)),
+		maxWidth,
+		maxHeight * ratio,
+	);
+	const height = width / ratio;
+	return {
+		x: Math.round(horizontal ? (sx < 0 ? anchorX - width : anchorX) : anchorX - width / 2),
+		y: Math.round(vertical ? (sy < 0 ? anchorY - height : anchorY) : anchorY - height / 2),
+		width: Math.round(width),
+		height: Math.round(height),
+	};
+}

@@ -13,7 +13,7 @@
 		"url": "https://github.com/alienzhang23/Zenvue/issues"
 	},
 	"private": true,
-	"version": "1.4.3",
+	"version": "1.4.4",
 	"type": "module",
 	"scripts": {
 		"dev": "vite --config vite.config.ts --mode enhanced",

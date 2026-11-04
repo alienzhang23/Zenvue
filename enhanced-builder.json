@@ -3,7 +3,7 @@
 	"extraMetadata": {
 		"name": "zenvue",
 		"productName": "Zenvue",
-		"version": "1.4.3"
+		"version": "1.4.4"
 	},
 	"npmRebuild": false,
 	"win": {

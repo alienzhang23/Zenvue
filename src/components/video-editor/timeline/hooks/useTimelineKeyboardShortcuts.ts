@@ -110,6 +110,16 @@ export function useTimelineKeyboardShortcuts({
 				return;
 			}
 
+			if (matchesShortcut(e, keyShortcuts.addZoom, isMac)) {
+				e.preventDefault();
+				if (!e.repeat) handleAddZoom();
+				return;
+			}
+			if (matchesShortcut(e, keyShortcuts.splitClip, isMac)) {
+				e.preventDefault();
+				if (!e.repeat) handleSplitClip();
+				return;
+			}
 			if (!isTimelineFocusedRef.current) {
 				return;
 			}
@@ -124,8 +134,6 @@ export function useTimelineKeyboardShortcuts({
 			}
 
 			if (matchesShortcut(e, keyShortcuts.addKeyframe, isMac)) addKeyframe();
-			if (matchesShortcut(e, keyShortcuts.addZoom, isMac)) handleAddZoom();
-			if (matchesShortcut(e, keyShortcuts.splitClip, isMac)) handleSplitClip();
 			if (matchesShortcut(e, keyShortcuts.addAnnotation, isMac)) {
 				handleAddAnnotation();
 			}

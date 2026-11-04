@@ -128,10 +128,21 @@ it("select-all zooms takes priority over an individual clip selection", () => {
 	expect(params.deleteSelectedZoom).toHaveBeenCalledOnce();
 	expect(params.deleteSelectedClip).not.toHaveBeenCalled();
 });
-it("keeps creation and select-all shortcuts scoped to the timeline", () => {
+it("allows toolbar creation while keeping select-all scoped to the timeline", () => {
 	const { press, params } = setup();
 	press({ key: "z" });
 	press({ key: "a", metaKey: true });
-	expect(params.handleAddZoom).not.toHaveBeenCalled();
+	expect(params.handleAddZoom).toHaveBeenCalledOnce();
 	expect(params.activateSelectAllZooms).not.toHaveBeenCalled();
+});
+
+it.each([
+	["z", "handleAddZoom"],
+	["c", "handleSplitClip"],
+] as const)("runs %s outside timeline focus", (key, action) => {
+	const { press, params } = setup();
+	expect(press({ key }).preventDefault).toHaveBeenCalledOnce();
+	expect(params[action]).toHaveBeenCalledOnce();
+	press({ key, repeat: true });
+	expect(params[action]).toHaveBeenCalledOnce();
 });

@@ -26,6 +26,7 @@ export interface FixedShortcut {
 }
 
 export const FIXED_SHORTCUTS: FixedShortcut[] = [
+	{ label: "Auto Generate Zooms", display: "Shift + Z", bindings: [{ key: "z", shift: true }] },
 	{ label: "Cycle Annotations Forward", display: "Tab", bindings: [{ key: "tab" }] },
 	{
 		label: "Cycle Annotations Backward",

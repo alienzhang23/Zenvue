@@ -1,3 +1,6 @@
+import { useEffect } from "react";
+import { useShortcuts } from "@/contexts/ShortcutsContext";
+import { formatBinding, matchesShortcut } from "@/lib/shortcuts";
 import { Tooltip } from "@heroui/react";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Slider } from "@/components/ui/slider";
@@ -11,6 +14,9 @@ import {
 	Play,
 	Plus,
 	Scissors,
+	Trash,
+	ArrowClockwise,
+	ArrowCounterClockwise,
 	SkipBack,
 	SkipForward,
 	SpeakerHigh,
@@ -41,6 +47,11 @@ import type { VideoPlaybackRef } from "../VideoPlayback";
 import { EditorVideoPreview } from "./EditorVideoPreview";
 
 type Props = {
+	canUndo: boolean;
+	canRedo: boolean;
+	handleUndo: () => void;
+	handleRedo: () => void;
+	handleDeleteClip: () => void;
 	t: ReturnType<typeof useI18n>["t"];
 	videoPath: string | null;
 	previewVersion: number;
@@ -118,6 +129,26 @@ export function EditorPreviewPanel(props: Props) {
 		setError,
 	} = props;
 
+	const { shortcuts, isMac } = useShortcuts();
+	useEffect(() => {
+		const onKey = (event: KeyboardEvent) => {
+			if (event.defaultPrevented || event.isComposing || event.repeat) return;
+			const target = event.target;
+			if (
+				target instanceof HTMLElement &&
+				target.closest(
+					'input, textarea, select, [contenteditable="true"], [role="dialog"], [role="alertdialog"], [role="menu"], [role="listbox"], [data-recording-library]',
+				)
+			)
+				return;
+			if (matchesShortcut(event, { key: "z", shift: true }, isMac)) {
+				event.preventDefault();
+				timelineRef.current?.suggestZooms();
+			}
+		};
+		window.addEventListener("keydown", onKey);
+		return () => window.removeEventListener("keydown", onKey);
+	}, [isMac, timelineRef]);
 	return (
 		<div className="flex min-h-0 min-w-0 flex-1 flex-col">
 			<div className="flex min-h-0 flex-1 flex-col">
@@ -282,7 +313,7 @@ export function EditorPreviewPanel(props: Props) {
 						>
 							<MagnifyingGlassPlus className="h-4 w-4" />
 						</Button>
-						<Tooltip.Content placement="top">添加缩放</Tooltip.Content>
+						<Tooltip.Content placement="top">{`添加缩放 (${formatBinding(shortcuts.addZoom, isMac)})`}</Tooltip.Content>
 					</Tooltip>
 					<Tooltip delay={200}>
 						<Button
@@ -294,7 +325,7 @@ export function EditorPreviewPanel(props: Props) {
 						>
 							<MagicWand className="h-4 w-4" />
 						</Button>
-						<Tooltip.Content placement="top">自动生成缩放</Tooltip.Content>
+						<Tooltip.Content placement="top">{`自动生成缩放 (${formatBinding({ key: "z", shift: true }, isMac)})`}</Tooltip.Content>
 					</Tooltip>
 					<Tooltip delay={200}>
 						<Button
@@ -306,7 +337,52 @@ export function EditorPreviewPanel(props: Props) {
 						>
 							<Scissors className="h-4 w-4" />
 						</Button>
-						<Tooltip.Content placement="top">分割片段</Tooltip.Content>
+						<Tooltip.Content placement="top">{`分割片段 (${formatBinding(shortcuts.splitClip, isMac)})`}</Tooltip.Content>
+					</Tooltip>
+					<Tooltip delay={200}>
+						<span className="inline-flex">
+							<Button
+								variant="ghost"
+								size="icon"
+								className="h-9 w-9"
+								onClick={props.handleDeleteClip}
+								disabled={!timeline.selectedClipId}
+								aria-label="删除片段"
+							>
+								<Trash className="h-4 w-4" />
+							</Button>
+						</span>
+						<Tooltip.Content placement="top">{`删除片段 (${"Delete / Backspace"})`}</Tooltip.Content>
+					</Tooltip>
+					<Tooltip delay={200}>
+						<span className="inline-flex">
+							<Button
+								variant="ghost"
+								size="icon"
+								className="h-9 w-9"
+								onClick={props.handleUndo}
+								disabled={!props.canUndo}
+								aria-label="撤销"
+							>
+								<ArrowCounterClockwise className="h-4 w-4" />
+							</Button>
+						</span>
+						<Tooltip.Content placement="top">{`撤销 (${formatBinding({ key: "z", ctrl: true }, isMac)})`}</Tooltip.Content>
+					</Tooltip>
+					<Tooltip delay={200}>
+						<span className="inline-flex">
+							<Button
+								variant="ghost"
+								size="icon"
+								className="h-9 w-9"
+								onClick={props.handleRedo}
+								disabled={!props.canRedo}
+								aria-label="重做"
+							>
+								<ArrowClockwise className="h-4 w-4" />
+							</Button>
+						</span>
+						<Tooltip.Content placement="top">{`重做 (${formatBinding({ key: "z", ctrl: true, shift: true }, isMac)})`}</Tooltip.Content>
 					</Tooltip>
 				</div>
 

@@ -372,3 +372,15 @@
 	border-color: #fde047;
 	box-shadow: inset 0 0 0 1.5px #fde047;
 }
+
+.glassCyan.selected::after {
+	content: "";
+	position: absolute;
+	inset: 0;
+	border: 3px solid #168bff;
+	border-radius: inherit;
+	background: rgb(22 139 255 / 14%);
+	box-shadow: 0 0 0 2px rgb(22 139 255 / 40%);
+	pointer-events: none;
+	z-index: 5;
+}

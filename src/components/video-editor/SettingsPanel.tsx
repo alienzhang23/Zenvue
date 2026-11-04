@@ -895,14 +895,12 @@ export function SettingsPanel({
 	selectedZoomMode,
 	onZoomModeChange,
 	onZoomDelete,
-	selectedClipId,
 	selectedClipSpeed,
 	selectedClipMuted,
 	hasClipAudioOverrides = false,
 	onResetClipAudio,
 	onClipSpeedChange,
 	onClipMutedChange,
-	onClipDelete,
 	selectedAudioId,
 	selectedAudioVolume,
 	selectedAudioNormalize,
@@ -3338,7 +3336,7 @@ export function SettingsPanel({
 				className={cn(
 					"shrink-0 px-5 py-4",
 					(() => {
-						if (activeEffectSection === "clip" && selectedClipId) return false;
+						if (activeEffectSection === "clip") return true;
 						if (activeEffectSection === "zoom" && selectedZoomId) return false;
 						if (activeEffectSection === "audio" && selectedAudioId) return false;
 						if (selectedAnnotationId) return false; // Annotation editor handles its own but let's see
@@ -3346,19 +3344,6 @@ export function SettingsPanel({
 					})() && "hidden",
 				)}
 			>
-				{activeEffectSection === "clip" && selectedClipId && (
-					<Button
-						onClick={() => {
-							if (selectedClipId && onClipDelete) onClipDelete(selectedClipId);
-						}}
-						variant="destructive-soft"
-						size="sm"
-						className="h-9 w-full gap-2 text-xs"
-					>
-						<Trash2 className="h-3 w-3" />
-						{tSettings("clip.delete", "删除片段")}
-					</Button>
-				)}
 				{activeEffectSection === "zoom" && selectedZoomId && (
 					<Button
 						onClick={() => {

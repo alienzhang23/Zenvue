@@ -294,6 +294,19 @@ for (const kind of ["screen", "area", "window"] as const) {
 				expect.objectContaining({ area: expect.objectContaining({ x: 200 }) }),
 			);
 		}
+		if (kind === "area") {
+			for (const area of [
+				{ x: 220, y: 120, width: 360, height: 640 },
+				{ x: 240, y: 140, width: 324, height: 576 },
+			]) {
+				await mocks.handlers.get("complete-capture-pick")!(
+					{ sender: mocks.overlay },
+					{ ...input, ...area },
+					true,
+				);
+				expect(mocks.selected).toHaveBeenLastCalledWith(expect.objectContaining({ area }));
+			}
+		}
 		const onClosed = mocks.create.mock.calls[0][0] as () => void;
 		onClosed();
 		expect(mocks.selected).toHaveBeenLastCalledWith(null);

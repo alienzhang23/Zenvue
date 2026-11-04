@@ -1,8 +1,11 @@
+import { ASPECT_RATIOS } from "@/utils/aspectRatioUtils";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import type { PointerEvent as ReactPointerEvent } from "react";
 import {
 	frontmostAt,
+	fitAreaAspectRatio,
+	resizeAreaRectWithRatio,
 	MIN_AREA_SIZE,
 	normalizeAreaRect,
 	moveAreaRect,
@@ -27,6 +30,11 @@ export function CapturePicker() {
 	const displayId = Number(new URLSearchParams(window.location.search).get("displayId"));
 	const [target, setTarget] = useState<Target | null>(null);
 	const [selected, setSelected] = useState(false);
+	const [aspectRatio, setAspectRatio] = useState("custom");
+	const ratio =
+		aspectRatio === "custom"
+			? null
+			: Number(aspectRatio.split(":")[0]) / Number(aspectRatio.split(":")[1]);
 	const [allowArea, setAllowArea] = useState(false);
 	const [pixelScale, setPixelScale] = useState(1);
 	const windows = useRef<{ window: CapturePickerWindow; rect: AreaRect }[]>([]);
@@ -96,6 +104,12 @@ export function CapturePicker() {
 		},
 		[displayId],
 	);
+	// The native recording border and the React handles must use the same geometry.
+	useEffect(() => {
+		if (!selected || target?.kind !== "area") return;
+		const frame = requestAnimationFrame(() => finish(target));
+		return () => cancelAnimationFrame(frame);
+	}, [selected, target, finish]);
 	useEffect(() => {
 		let disposed = false;
 		void window.electronAPI
@@ -146,7 +160,7 @@ export function CapturePicker() {
 				event.preventDefault();
 				finish(null);
 			}
-			if (event.key === "Enter") {
+			if (event.key === "Enter" && !(event.target instanceof HTMLSelectElement)) {
 				event.preventDefault();
 				if (current.current) finish(current.current);
 			}
@@ -162,7 +176,16 @@ export function CapturePicker() {
 			update({
 				kind: "area",
 				rect: start.handle
-					? resizeAreaRect(start.rect, start.handle, dx, dy, screenRect())
+					? ratio
+						? resizeAreaRectWithRatio(
+								start.rect,
+								start.handle,
+								dx,
+								dy,
+								screenRect(),
+								ratio,
+							)
+						: resizeAreaRect(start.rect, start.handle, dx, dy, screenRect())
 					: moveAreaRect(start.rect, dx, dy, screenRect()),
 			});
 		} else if (
@@ -187,12 +210,6 @@ export function CapturePicker() {
 		} else if (!start && !editingArea.current && !selected)
 			update(targetAt(event.clientX, event.clientY));
 	};
-	const fullScreen =
-		target &&
-		target.rect.x === 0 &&
-		target.rect.y === 0 &&
-		target.rect.width === window.innerWidth &&
-		target.rect.height === window.innerHeight;
 	const label =
 		target?.kind === "window"
 			? [target.window.appName, target.window.title].filter(Boolean).join(" — ")
@@ -208,7 +225,7 @@ export function CapturePicker() {
 			onPointerDown={(event) => {
 				if (event.button !== 0) return;
 				const area =
-					!fullScreen && editingArea.current && current.current?.kind === "area"
+					editingArea.current && current.current?.kind === "area"
 						? current.current.rect
 						: null;
 				const handle = (event.target as HTMLElement).closest<HTMLElement>(
@@ -270,6 +287,7 @@ export function CapturePicker() {
 							press.current = null;
 							editingArea.current = false;
 							current.current = null;
+							setAspectRatio("custom");
 							setSelected(false);
 							setTarget(null);
 						}}
@@ -278,10 +296,55 @@ export function CapturePicker() {
 					</Button>
 				</div>
 			)}
+
+			{selected && target?.kind === "area" && (
+				<div
+					className="absolute z-50 flex items-center gap-2 rounded-md bg-yellow-300 px-2 py-1 text-xs text-black shadow-md"
+					style={{
+						left: Math.min(target.rect.x + 6, window.innerWidth - 180),
+						top: target.rect.y >= 38 ? target.rect.y - 36 : target.rect.y + 8,
+					}}
+					onPointerDown={(event) => event.stopPropagation()}
+					onPointerUp={(event) => event.stopPropagation()}
+					onPointerMove={(event) => event.stopPropagation()}
+				>
+					<span>比例</span>
+					<select
+						aria-label="选框比例"
+						value={aspectRatio}
+						className="cursor-pointer rounded border border-black/20 bg-yellow-300 px-2 py-1 text-black outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
+						onKeyDown={(event) => event.stopPropagation()}
+						onChange={(event) => {
+							const value = event.target.value;
+							setAspectRatio(value);
+							if (value !== "custom" && current.current?.kind === "area") {
+								const [w, h] = value.split(":").map(Number);
+								const next: Target = {
+									kind: "area",
+									rect: fitAreaAspectRatio(
+										current.current.rect,
+										w / h,
+										screenRect(),
+									),
+								};
+								update(next);
+								finish(next);
+							}
+						}}
+					>
+						<option value="custom">自定义</option>
+						{ASPECT_RATIOS.filter((value) => value !== "native").map((value) => (
+							<option key={value} value={value}>
+								{value}
+							</option>
+						))}
+					</select>
+				</div>
+			)}
 			{target && (
 				<div
 					className={
-						target.kind === "area" && editingArea.current && !fullScreen
+						target.kind === "area" && editingArea.current
 							? "absolute cursor-move"
 							: "pointer-events-none absolute"
 					}
@@ -291,13 +354,14 @@ export function CapturePicker() {
 						width: target.rect.width,
 						height: target.rect.height,
 						background: selected ? "transparent" : "rgba(10,132,255,0.16)",
-						boxShadow: selected ? "none" : "0 0 0 100vmax rgba(0,0,0,0.38)",
-						outline: selected ? "none" : "2px solid #0a84ff",
+						boxShadow: selected
+							? "0 0 0 100vmax rgba(0,0,0,0.45)"
+							: "0 0 0 100vmax rgba(0,0,0,0.38)",
+						outline: selected ? "2px solid #facc15" : "2px solid #0a84ff",
 						outlineOffset: -2,
 					}}
 				>
 					{target.kind === "area" &&
-						!fullScreen &&
 						AREA_HANDLES.map((handle) => {
 							const left = handle.includes("w")
 								? "0%"
@@ -326,7 +390,10 @@ export function CapturePicker() {
 					{
 						<div
 							className={`pointer-events-none absolute whitespace-nowrap rounded-md px-2 py-1 text-xs ${selected ? "bg-yellow-300 text-black" : "bg-blue-600 text-white"}`}
-							style={{ top: target.rect.y >= 30 ? -28 : 6, left: 6 }}
+							style={{
+								top: target.rect.y >= 30 ? -28 : 6,
+								left: selected && target.kind === "area" ? 170 : 6,
+							}}
 						>
 							{label} · {Math.floor((target.rect.width * pixelScale) / 2) * 2} ×{" "}
 							{Math.floor((target.rect.height * pixelScale) / 2) * 2} px

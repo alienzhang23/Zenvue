@@ -1,12 +1,6 @@
-import { FeedbackDialog } from "@/components/feedback/FeedbackDialog";
 import { Separator } from "@heroui/react";
-import {
-	House,
-	FilmStrip,
-	ArrowClockwise as Redo2,
-	ArrowCounterClockwise as Undo2,
-	XIcon,
-} from "@/components/ui/icons";
+import { FeedbackDialog } from "@/components/feedback/FeedbackDialog";
+import { House, FilmStrip, XIcon } from "@/components/ui/icons";
 import type { CSSProperties, FormEvent, RefObject } from "react";
 import { Button } from "@/components/ui/button";
 import type { useI18n } from "@/contexts/I18nContext";
@@ -70,11 +64,7 @@ export function EditorHeader(props: Props) {
 		projectBrowserTriggerRef,
 		projectNameInputRef,
 		projectDisplayName,
-		canUndo,
-		canRedo,
 		handleOpenProjectBrowser,
-		handleUndo,
-		handleRedo,
 		handleProjectNameSubmit,
 		closeProjectNameEditor,
 		presets,
@@ -197,31 +187,6 @@ export function EditorHeader(props: Props) {
 				className="editor-header-end flex min-w-0 items-center justify-self-end gap-3"
 				style={{ WebkitAppRegion: "no-drag" } as CSSProperties}
 			>
-				<div className="flex items-center gap-1">
-					<Separator orientation="vertical" className="mx-3 h-5 shrink-0 self-center" />
-					<Button
-						type="button"
-						variant="ghost"
-						onClick={handleUndo}
-						disabled={!canUndo}
-						className="inline-flex h-9 w-9 min-w-9 items-center justify-center p-0 disabled:cursor-not-allowed"
-						title={t("common.actions.undo", "撤销")}
-						aria-label={t("common.actions.undo", "撤销")}
-					>
-						<Undo2 className="h-4 w-4" />
-					</Button>
-					<Button
-						type="button"
-						variant="ghost"
-						onClick={handleRedo}
-						disabled={!canRedo}
-						className="inline-flex h-9 w-9 min-w-9 items-center justify-center p-0 disabled:cursor-not-allowed"
-						title={t("common.actions.redo", "重做")}
-						aria-label={t("common.actions.redo", "重做")}
-					>
-						<Redo2 className="h-4 w-4" />
-					</Button>
-				</div>
 				{SHOW_PRESETS_BUTTON && <EditorPresetMenu t={t} presets={presets} />}
 				<FeedbackDialog />
 				<EditorExportMenu

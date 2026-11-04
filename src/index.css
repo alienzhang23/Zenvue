@@ -115,7 +115,7 @@
 .editor-playback {
 	container-type: inline-size;
 }
-@container (max-width: 760px) {
+@container (max-width: 1040px) {
 	.editor-playback-tools {
 		grid-row: 2;
 		grid-column: 1 / -1;
