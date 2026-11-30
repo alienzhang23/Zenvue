@@ -19,13 +19,14 @@ import {
 import type { TimelineRegionSpan, TimelineRenderItem } from "../core/timelineTypes";
 
 export function getAnnotationLabel(region: AnnotationRegion): string {
-	if (region.type === "text") {
+	if (region.type === "text" || region.type === "shortcut") {
 		const preview = region.content.trim() || "Empty text";
 		return preview.length > 20 ? `${preview.substring(0, 20)}...` : preview;
 	}
 	if (region.type === "image") {
 		return "Image";
 	}
+	if (region.type === "spotlight") return "区域聚光灯";
 	return "Annotation";
 }
 

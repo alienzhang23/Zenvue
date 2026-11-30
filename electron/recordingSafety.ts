@@ -10,11 +10,13 @@ export function createRecordingSafetyController(deps: {
 	register(accelerator: string, callback: () => void): boolean;
 	unregister(accelerator: string): void;
 	reportUnavailable(accelerator: string): void;
+	stopExternalRecording?(): boolean;
 }) {
 	let active = false;
 	const owned = new Set<string>();
 	const stop = () => {
 		if (!active) return false;
+		if (deps.stopExternalRecording?.()) return true;
 		const window = deps.getRecordingWindow();
 		if (!window || window.isDestroyed() || window.webContents.isDestroyed()) return false;
 		window.webContents.send("stop-recording-from-tray");

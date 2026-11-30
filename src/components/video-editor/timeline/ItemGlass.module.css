@@ -98,9 +98,16 @@
 	background: color-mix(in srgb, var(--accent) 88%, white);
 }
 
-.glassBlue.selected {
-	border-color: color-mix(in srgb, var(--accent) 60%, white);
+.glassBlue.selected,
+.glassBlue.selected:hover {
+	background: #1446aa;
+	border-color: #ffffff;
+	box-shadow: inset 0 0 0 1px #ffffff;
 	z-index: 10;
+}
+
+.glassBlue.selected .zoomEndCap {
+	opacity: 1;
 }
 
 .glassCyan {

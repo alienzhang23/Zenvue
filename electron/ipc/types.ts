@@ -136,6 +136,7 @@ export interface CursorTelemetryPoint {
 	cx: number;
 	cy: number;
 	typingFocus?: { cx: number; cy: number };
+	shortcut?: string;
 	interactionType?: CursorInteractionType;
 	cursorType?: CursorVisualType;
 }
@@ -156,13 +157,14 @@ export type NativeMacWindowSource = {
 	ownerPid?: number;
 };
 
-export type HookEventName = "mousedown" | "mouseup" | "mousemove" | "keydown";
+export type HookEventName = "mousedown" | "mouseup" | "mousemove" | "keydown" | "keyup";
 
 export type HookMouseEvent = {
 	keycode?: number;
 	altKey?: boolean;
 	ctrlKey?: boolean;
 	metaKey?: boolean;
+	shiftKey?: boolean;
 	button?: number;
 	mouseButton?: number;
 	x?: number;

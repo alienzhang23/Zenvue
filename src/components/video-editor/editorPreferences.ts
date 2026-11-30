@@ -325,6 +325,17 @@ function normalizeEditorControls(
 	};
 
 	const normalized = normalizeProjectEditor(candidate);
+	// Replacement images travel with projects and stay out of localStorage.
+	const webcamBackground = normalized.webcam.background;
+	const webcam = webcamBackground?.image
+		? {
+				...normalized.webcam,
+				background: {
+					mode: webcamBackground.mode === "image" ? ("original" as const) : webcamBackground.mode,
+					...(webcamBackground.color ? { color: webcamBackground.color } : {}),
+				},
+			}
+		: normalized.webcam;
 
 	return {
 		wallpaper: normalized.wallpaper,
@@ -363,7 +374,7 @@ function normalizeEditorControls(
 		cursorSway: normalized.cursorSway,
 		borderRadius: normalized.borderRadius,
 		padding: normalized.padding,
-		webcam: normalized.webcam,
+		webcam,
 		aspectRatio: normalized.aspectRatio,
 	};
 }

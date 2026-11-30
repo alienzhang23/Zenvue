@@ -54,6 +54,11 @@
 		"volume": "Preview volume"
 	},
 	"annotations": {
+		"spotlight": "Area Spotlight",
+		"spotlightOpacity": "Mask Opacity",
+		"spotlightFade": "Fade In and Out (ms)",
+		"shortcut": "Shortcut",
+		"showShortcut": "Show Shortcut",
 		"settings": "Annotation Settings",
 		"active": "Active",
 		"text": "Text",

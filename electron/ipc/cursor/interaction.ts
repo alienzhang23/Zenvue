@@ -6,6 +6,7 @@ import {
 	interactionCaptureCleanup,
 	isCursorCaptureActive,
 	lastLeftClick,
+	selectedSource,
 	setHasLoggedInteractionHookFailure,
 	setInteractionCaptureCleanup,
 	setLastLeftClick,
@@ -25,10 +26,12 @@ import {
 	pushCursorSample,
 } from "./telemetry";
 
-import { getScreen } from "../utils";
+import { getScreen, parseWindowId } from "../utils";
 import { TypingCapture } from "./typingCapture";
+import { identifyRecordedShortcut } from "./shortcutCapture";
 
 const typingCapture = new TypingCapture();
+const pressedShortcutKeys = new Set<number>();
 
 const nodeRequire = createRequire(import.meta.url);
 
@@ -54,8 +57,13 @@ export function getHookMouseButton(event: HookMouseEvent | null | undefined): 1 
 	);
 }
 
-export function stopInteractionCapture() {
+export function resetKeyboardCapture() {
 	typingCapture.reset();
+	pressedShortcutKeys.clear();
+}
+
+export function stopInteractionCapture() {
+	resetKeyboardCapture();
 	if (interactionCaptureCleanup) {
 		interactionCaptureCleanup();
 		setInteractionCaptureCleanup(null);
@@ -246,11 +254,45 @@ export function recordTypingKey(event: HookMouseEvent) {
 		return;
 	}
 	const timeMs = getCursorCaptureElapsedMs();
+	const shortcut = identifyRecordedShortcut(event);
+	if (shortcut && typeof event.keycode === "number" && !pressedShortcutKeys.has(event.keycode)) {
+		pressedShortcutKeys.add(event.keycode);
+		const position = typingCapture.isCaretOutsideCapture()
+			? null
+			: getNormalizedCursorPoint({ excludeOutsideArea: true });
+		if (position)
+			pushCursorSample(position.cx, position.cy, timeMs, "move", undefined, undefined, shortcut);
+	}
 	const focus = typingCapture.key(event, timeMs);
 	const pointer = getNormalizedCursorPoint();
 	if (focus && pointer)
 		pushCursorSample(pointer.cx, pointer.cy, timeMs, "move", undefined, focus);
 }
+
+export function recordCaretPosition(
+	physicalPoint?: { x: number; y: number },
+	foregroundWindowId?: number,
+) {
+	const captureWindowId = selectedSource?.id?.startsWith("window:")
+		? parseWindowId(selectedSource.id)
+		: null;
+	const caret =
+		physicalPoint && isCursorCaptureActive
+			? captureWindowId && captureWindowId !== foregroundWindowId
+				? null
+				: getNormalizedCursorPoint({
+						excludeOutsideArea: true,
+						screenPoint: getScreen().screenToDipPoint(physicalPoint),
+					})
+			: undefined;
+	const timeMs = getCursorCaptureElapsedMs();
+	if (isCursorCapturePaused()) typingCapture.reset();
+	const focus = typingCapture.updateCaret(caret, timeMs);
+	if (!focus || !isCursorCaptureActive || isCursorCapturePaused()) return;
+	const pointer = getNormalizedCursorPoint();
+	if (pointer) pushCursorSample(pointer.cx, pointer.cy, timeMs, "move", undefined, focus);
+}
+
 export function getHookCursorDipPoint(event: HookMouseEvent) {
 	const point = getHookCursorScreenPoint(event);
 	if (!point || process.platform === "linux") return undefined;
@@ -314,7 +356,11 @@ export async function startInteractionCapture() {
 		};
 
 		const onKeyDown = (event: HookMouseEvent) => recordTypingKey(event);
+		const onKeyUp = (event: HookMouseEvent) => {
+			if (typeof event.keycode === "number") pressedShortcutKeys.delete(event.keycode);
+		};
 		hook.on("keydown", onKeyDown);
+		hook.on("keyup", onKeyUp);
 		hook.on("mousedown", onMouseDown);
 		hook.on("mouseup", onMouseUp);
 		if (process.platform === "linux") {
@@ -325,6 +371,7 @@ export async function startInteractionCapture() {
 			try {
 				if (typeof hook.off === "function") {
 					hook.off("keydown", onKeyDown);
+					hook.off("keyup", onKeyUp);
 					hook.off("mousedown", onMouseDown);
 					hook.off("mouseup", onMouseUp);
 					if (process.platform === "linux") {
@@ -332,6 +379,7 @@ export async function startInteractionCapture() {
 					}
 				} else if (typeof hook.removeListener === "function") {
 					hook.removeListener("keydown", onKeyDown);
+					hook.removeListener("keyup", onKeyUp);
 					hook.removeListener("mousedown", onMouseDown);
 					hook.removeListener("mouseup", onMouseUp);
 					if (process.platform === "linux") {

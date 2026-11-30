@@ -22,6 +22,7 @@ export interface CursorTelemetryPoint {
 	cy: number;
 	pressure?: number;
 	typingFocus?: { cx: number; cy: number };
+	shortcut?: string;
 	interactionType?:
 		| "move"
 		| "click"
@@ -134,6 +135,14 @@ export type WebcamPositionPreset =
 	| "bottom-center"
 	| "custom";
 
+export type WebcamBackgroundMode = "original" | "transparent" | "blur" | "color" | "image";
+
+export interface WebcamBackgroundSettings {
+	mode: WebcamBackgroundMode;
+	color?: string;
+	image?: string;
+}
+
 export interface WebcamOverlaySettings {
 	/** Source-time intervals containing webcam footage in an imported sequence. */
 	visibleRanges?: { startMs: number; endMs: number }[];
@@ -141,6 +150,7 @@ export interface WebcamOverlaySettings {
 	sourcePath: string | null;
 	timeOffsetMs: number;
 	mirror: boolean;
+	background?: WebcamBackgroundSettings;
 	cropRegion: CropRegion;
 	corner: WebcamCorner;
 	positionPreset: WebcamPositionPreset;
@@ -424,7 +434,7 @@ export function trimsToClips(trims: TrimRegion[], totalDurationMs: number): Clip
 	return clips;
 }
 
-export type AnnotationType = "text" | "image" | "figure" | "blur";
+export type AnnotationType = "text" | "image" | "figure" | "blur" | "spotlight" | "shortcut";
 export const BLUR_ANNOTATION_STRENGTH = 20;
 export const BASE_PREVIEW_WIDTH = 1920;
 export const BASE_PREVIEW_HEIGHT = 1080;
@@ -491,7 +501,14 @@ export interface AnnotationRegion {
 	figureData?: FigureData;
 	blurIntensity?: number;
 	blurColor?: string;
+	hidden?: boolean;
+	spotlightOpacity?: number;
+	spotlightFadeMs?: number;
 }
+
+export type AnnotationEffectOptions = Partial<
+	Pick<AnnotationRegion, "hidden" | "spotlightOpacity" | "spotlightFadeMs">
+>;
 
 export const DEFAULT_ANNOTATION_POSITION: AnnotationPosition = {
 	x: 50,

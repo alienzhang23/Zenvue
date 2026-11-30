@@ -57,3 +57,9 @@ Windows 字幕运行时包含 [whisper.cpp v1.8.4](https://github.com/ggml-org/w
 ## FFmpeg / FFprobe 与 Electron
 
 本次 Windows 包包含由依赖提供的 FFmpeg、FFprobe 和 Electron。其原始许可证、构建说明和 Chromium notices 保留在包内相应组件目录中。FFmpeg 静态二进制的 GPLv3 许可证和对应源码版本信息分别见 `resources/app.asar.unpacked/node_modules/ffmpeg-static/ffmpeg.exe.LICENSE` 与 `ffmpeg.exe.README`。Electron / Chromium 声明位于程序根目录的 `LICENSE.electron.txt` 和 `LICENSES.chromium.html`。这些组件按各自许可证分发。
+
+## MediaPipe Vision Tasks 与 Selfie Segmenter
+
+摄像头人像分割使用 [MediaPipe Vision Tasks 0.10.21](https://github.com/google-ai-edge/mediapipe/tree/v0.10.21) 和 [Selfie Segmenter Square 模型](https://huggingface.co/litert-community/MediaPipe-ImageSegmenter-Selfie-Square)。运行时和模型均采用 Apache-2.0 许可证。许可证全文见 [licenses/MediaPipe-LICENSE.txt](licenses/MediaPipe-LICENSE.txt)。
+
+随包模型的 SHA-256 为 `191ac9529ae506ee0beefa6b2c945a172dab9d07d1e802a290a4e4038226658b`。

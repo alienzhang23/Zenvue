@@ -2,6 +2,14 @@ export function shouldUseTray(platform: NodeJS.Platform) {
 	return platform === "win32" || platform === "linux";
 }
 
+export function shouldQuitWhenAllWindowsClosed(
+	platform: NodeJS.Platform,
+	hasTray: boolean,
+	isSmokeExport: boolean,
+) {
+	return isSmokeExport || (platform !== "darwin" && !hasTray);
+}
+
 export function activateTrayClick(
 	platform: NodeJS.Platform,
 	event: unknown,

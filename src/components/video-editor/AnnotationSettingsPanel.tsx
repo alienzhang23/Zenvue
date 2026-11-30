@@ -29,13 +29,16 @@ import {
 } from "@/components/ui/select";
 import { Slider } from "@/components/ui/slider";
 import { ChoiceGroup, ChoiceItem } from "@/components/ui/choice-group";
+import { Switch } from "@/components/ui/switch";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { type CustomFont, getCustomFonts } from "@/lib/customFonts";
 import { cn } from "@/lib/utils";
 import { useScopedT } from "../../contexts/I18nContext";
 import { AddCustomFontDialog } from "./AddCustomFontDialog";
 import { getArrowComponent } from "./ArrowSvgs";
-import type { AnnotationRegion, AnnotationType, ArrowDirection, FigureData } from "./types";
+import { SliderControl } from "./SliderControl";
+import type { AnnotationEffectOptions, AnnotationRegion, AnnotationType, ArrowDirection, FigureData } from "./types";
+import { DEFAULT_SPOTLIGHT_FADE_MS, DEFAULT_SPOTLIGHT_OPACITY } from "./videoPlayback/annotationVisibility";
 
 interface AnnotationSettingsPanelProps {
 	annotation: AnnotationRegion;
@@ -45,6 +48,7 @@ interface AnnotationSettingsPanelProps {
 	onFigureDataChange?: (figureData: FigureData) => void;
 	onBlurIntensityChange?: (intensity: number) => void;
 	onBlurColorChange?: (color: string) => void;
+	onEffectOptionsChange: (patch: AnnotationEffectOptions) => void;
 	onDelete: () => void;
 }
 
@@ -69,6 +73,7 @@ export function AnnotationSettingsPanel({
 	onFigureDataChange,
 	onBlurIntensityChange,
 	onBlurColorChange,
+	onEffectOptionsChange,
 	onDelete,
 }: AnnotationSettingsPanelProps) {
 	const t = useScopedT("editor");
@@ -150,7 +155,7 @@ export function AnnotationSettingsPanel({
 							aria-label="标注类型"
 							value={annotation.type}
 							onValueChange={(value) => onTypeChange(value as AnnotationType)}
-							className="grid grid-cols-4 gap-2"
+							className="grid grid-cols-3 gap-2"
 						>
 							<ChoiceItem
 								value="text"
@@ -196,10 +201,50 @@ export function AnnotationSettingsPanel({
 								<SquareDashed className="w-4 h-4" />
 								{t("annotations.blur")}
 							</ChoiceItem>
+							<ChoiceItem value="spotlight" className="min-w-0 px-1 text-xs">
+								{t("annotations.spotlight", "区域聚光灯")}
+							</ChoiceItem>
+							{annotation.type === "shortcut" && (
+								<ChoiceItem value="shortcut" className="min-w-0 px-1 text-xs">
+									{t("annotations.shortcut", "快捷键")}
+								</ChoiceItem>
+							)}
 						</ChoiceGroup>
 
+						{annotation.type === "shortcut" && (
+							<div className="flex items-center justify-between gap-3 text-sm">
+								{t("annotations.showShortcut", "显示快捷键")}
+								<Switch
+									aria-label={t("annotations.showShortcut", "显示快捷键")}
+									checked={!annotation.hidden}
+									onCheckedChange={(visible) => onEffectOptionsChange({ hidden: !visible })}
+								/>
+							</div>
+						)}
+						{annotation.type === "spotlight" && (
+							<div className="space-y-4">
+								<SliderControl
+									label={t("annotations.spotlightOpacity", "遮罩强度")}
+									value={annotation.spotlightOpacity ?? DEFAULT_SPOTLIGHT_OPACITY}
+									min={0}
+									max={100}
+									step={1}
+									formatValue={(value) => `${value}%`}
+									onChange={(value) => onEffectOptionsChange({ spotlightOpacity: value })}
+								/>
+								<SliderControl
+									label={t("annotations.spotlightFade", "淡入淡出 (ms)")}
+									value={annotation.spotlightFadeMs ?? DEFAULT_SPOTLIGHT_FADE_MS}
+									min={0}
+									max={2000}
+									step={50}
+									formatValue={(value) => `${value} ms`}
+									onChange={(value) => onEffectOptionsChange({ spotlightFadeMs: value })}
+								/>
+							</div>
+						)}
 						{/* Text Content */}
-						{annotation.type === "text" && (
+						{(annotation.type === "text" || annotation.type === "shortcut") && (
 							<div className="space-y-4">
 								<div>
 									<label className="text-sm font-medium text-foreground mb-2 block">

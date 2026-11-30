@@ -130,6 +130,17 @@ export function EditorPreviewPanel(props: Props) {
 	} = props;
 
 	const { shortcuts, isMac } = useShortcuts();
+	const { selectedZoomId, selectedClipId } = timeline;
+	const addAnnotationLayer = (type: "text" | "spotlight") => {
+		const nextTrack = timeline.annotationRegions.reduce(
+			(next, region) => Math.max(next, (region.trackIndex ?? 0) + 1),
+			0,
+		);
+		timelineRef.current?.addAnnotation(nextTrack, type);
+	};
+	const deleteLabel = selectedZoomId
+		? t("settings.zoom.deleteZoom", "删除缩放")
+		: t("settings.clip.delete", "删除片段");
 	useEffect(() => {
 		const onKey = (event: KeyboardEvent) => {
 			if (event.defaultPrevented || event.isComposing || event.repeat) return;
@@ -270,20 +281,13 @@ export function EditorPreviewPanel(props: Props) {
 						</DropdownMenuTrigger>
 						<DropdownMenuContent align="start">
 							<DropdownMenuItem
-								onClick={() => {
-									const nextTrack =
-										timeline.annotationRegions.length > 0
-											? Math.max(
-													...timeline.annotationRegions.map(
-														(region) => region.trackIndex ?? 0,
-													),
-												) + 1
-											: 0;
-									timelineRef.current?.addAnnotation(nextTrack);
-								}}
+								onClick={() => addAnnotationLayer("text")}
 								className="cursor-pointer text-muted-foreground hover:bg-foreground/10 hover:text-foreground"
 							>
 								{t("timeline.annotation.label")}
+							</DropdownMenuItem>
+							<DropdownMenuItem onClick={() => addAnnotationLayer("spotlight")}>
+								{t("editor.annotations.spotlight", "区域聚光灯")}
 							</DropdownMenuItem>
 							<DropdownMenuItem
 								onClick={() => {
@@ -345,14 +349,17 @@ export function EditorPreviewPanel(props: Props) {
 								variant="ghost"
 								size="icon"
 								className="h-9 w-9"
-								onClick={props.handleDeleteClip}
-								disabled={!timeline.selectedClipId}
-								aria-label="删除片段"
+								onClick={() => {
+									if (selectedZoomId) zoomCommands.handleZoomDelete(selectedZoomId);
+									else props.handleDeleteClip();
+								}}
+								disabled={!selectedZoomId && !selectedClipId}
+								aria-label={deleteLabel}
 							>
 								<Trash className="h-4 w-4" />
 							</Button>
 						</span>
-						<Tooltip.Content placement="top">{`删除片段 (${"Delete / Backspace"})`}</Tooltip.Content>
+						<Tooltip.Content placement="top">{`${deleteLabel} (Delete / Backspace)`}</Tooltip.Content>
 					</Tooltip>
 					<Tooltip delay={200}>
 						<span className="inline-flex">

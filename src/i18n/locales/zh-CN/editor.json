@@ -54,6 +54,11 @@
 		"volume": "预览音量"
 	},
 	"annotations": {
+		"spotlight": "区域聚光灯",
+		"spotlightOpacity": "遮罩强度",
+		"spotlightFade": "淡入淡出（毫秒）",
+		"shortcut": "快捷键",
+		"showShortcut": "显示快捷键",
 		"settings": "注释设置",
 		"active": "活动",
 		"text": "文本",

@@ -12,6 +12,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "@/components/ui/toast";
 import minimalCursorUrl from "@/assets/cursors/custom/minimal-cursor.svg";
 import { Button } from "@/components/ui/button";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import {
 	Select,
 	SelectContent,
@@ -46,10 +47,12 @@ import { loadEditorPreferences, saveEditorPreferences } from "./editorPreference
 import { getDefaultBorderRadiusPercent } from "./projectPersistence";
 import { SliderControl } from "./SliderControl";
 import { WallpaperGrid } from "./WallpaperGrid";
+import { WebcamBackgroundControls } from "./WebcamBackgroundControls";
 import { useShortcuts } from "@/contexts/ShortcutsContext";
 import { SettingsRow } from "./SettingsRow";
 import type {
 	AnnotationRegion,
+	AnnotationEffectOptions,
 	AnnotationType,
 	AutoCaptionAnimation,
 	AutoCaptionSettings,
@@ -70,6 +73,7 @@ import {
 	ADVANCED_VERTICAL_PADDING_MAX,
 	DEFAULT_AUTO_CAPTION_SETTINGS,
 	DEFAULT_CROP_REGION,
+	DEFAULT_ZOOM_DEPTH,
 	DEFAULT_CURSOR_CLICK_BOUNCE_DURATION,
 	DEFAULT_CURSOR_CLICK_EFFECT,
 	DEFAULT_CURSOR_CLICK_EFFECT_COLOR,
@@ -435,7 +439,8 @@ interface SettingsPanelProps {
 	selectedZoomId?: string | null;
 	selectedZoomMode?: ZoomMode | null;
 	onZoomModeChange?: (mode: ZoomMode) => void;
-	onZoomDelete?: (id: string) => void;
+	hasZoomRegions?: boolean;
+	onApplyZoomDepthToAll?: (depth: ZoomDepth) => void;
 	selectedClipId?: string | null;
 	selectedClipSpeed?: number | null;
 	selectedClipMuted?: boolean | null;
@@ -537,6 +542,7 @@ interface SettingsPanelProps {
 	onAnnotationFigureDataChange?: (id: string, figureData: FigureData) => void;
 	onAnnotationBlurIntensityChange?: (id: string, intensity: number) => void;
 	onAnnotationBlurColorChange?: (id: string, color: string) => void;
+	onAnnotationEffectOptionsChange?: (id: string, patch: AnnotationEffectOptions) => void;
 	onAnnotationDelete?: (id: string) => void;
 	autoCaptions?: CaptionCue[];
 	autoCaptionSettings?: AutoCaptionSettings;
@@ -573,6 +579,59 @@ const ZOOM_DEPTH_OPTIONS: Array<{ depth: ZoomDepth; label: string }> = [
 	{ depth: 5, label: "3.5×" },
 	{ depth: 6, label: "5×" },
 ];
+
+function ApplyZoomDepthToAll({
+	initialDepth,
+	onApply,
+}: {
+	initialDepth: ZoomDepth;
+	onApply: (depth: ZoomDepth) => void;
+}) {
+	const tSettings = useScopedT("settings");
+	const [open, setOpen] = useState(false);
+	const [depth, setDepth] = useState(initialDepth);
+	const label = tSettings("zoom.batchAmount", "批量调整倍数");
+
+	return (
+		<Popover
+			open={open}
+			onOpenChange={(nextOpen) => {
+				if (nextOpen) setDepth(initialDepth);
+				setOpen(nextOpen);
+			}}
+		>
+			<PopoverTrigger>
+				<Button variant="outline" size="sm" className="w-full">
+					{label}
+				</Button>
+			</PopoverTrigger>
+			<PopoverContent align="start" className="w-64 space-y-3" aria-label={label}>
+				<ChoiceGroup
+					aria-label={tSettings("zoom.level", "缩放级别")}
+					value={String(depth)}
+					onValueChange={(value) => setDepth(Number(value) as ZoomDepth)}
+					className="grid grid-cols-3 gap-2"
+				>
+					{ZOOM_DEPTH_OPTIONS.map((option) => (
+						<ChoiceItem key={option.depth} value={String(option.depth)}>
+							{option.label}
+						</ChoiceItem>
+					))}
+				</ChoiceGroup>
+				<Button
+					size="sm"
+					className="w-full"
+					onClick={() => {
+						onApply(depth);
+						setOpen(false);
+					}}
+				>
+					{tSettings("zoom.applyAmountToAll", "应用到全部缩放")}
+				</Button>
+			</PopoverContent>
+		</Popover>
+	);
+}
 
 const WEBCAM_POSITION_PRESETS: Array<{
 	preset: Exclude<WebcamPositionPreset, "custom">;
@@ -894,7 +953,8 @@ export function SettingsPanel({
 	selectedZoomId,
 	selectedZoomMode,
 	onZoomModeChange,
-	onZoomDelete,
+	hasZoomRegions,
+	onApplyZoomDepthToAll,
 	selectedClipSpeed,
 	selectedClipMuted,
 	hasClipAudioOverrides = false,
@@ -982,6 +1042,7 @@ export function SettingsPanel({
 	onAnnotationFigureDataChange,
 	onAnnotationBlurIntensityChange,
 	onAnnotationBlurColorChange,
+	onAnnotationEffectOptionsChange,
 	onAnnotationDelete,
 	autoCaptions = [],
 	autoCaptionSettings = DEFAULT_AUTO_CAPTION_SETTINGS,
@@ -1798,6 +1859,7 @@ export function SettingsPanel({
 						? (color) => onAnnotationBlurColorChange(selectedAnnotation.id, color)
 						: undefined
 				}
+				onEffectOptionsChange={(patch) => onAnnotationEffectOptionsChange?.(selectedAnnotation.id, patch)}
 				onDelete={() => onAnnotationDelete(selectedAnnotation.id)}
 			/>
 		);
@@ -2657,6 +2719,12 @@ export function SettingsPanel({
 						</ChoiceGroup>
 					</>
 				)}
+				{hasZoomRegions && onApplyZoomDepthToAll && (
+					<ApplyZoomDepthToAll
+						initialDepth={selectedZoomDepth ?? DEFAULT_ZOOM_DEPTH}
+						onApply={onApplyZoomDepthToAll}
+					/>
+				)}
 				{advanced && (
 					<>
 						<div className="flex items-center justify-between gap-3">
@@ -3058,6 +3126,12 @@ export function SettingsPanel({
 									onCheckedChange={(enabled) => updateWebcam({ enabled })}
 								/>
 							</div>
+							{webcam?.enabled && webcam.sourcePath && (
+								<WebcamBackgroundControls
+									value={webcam.background}
+									onChange={(background) => updateWebcam({ background })}
+								/>
+							)}
 							{advanced && (
 								<>
 									<div className="flex items-center justify-between py-2">
@@ -3337,26 +3411,12 @@ export function SettingsPanel({
 					"shrink-0 px-5 py-4",
 					(() => {
 						if (activeEffectSection === "clip") return true;
-						if (activeEffectSection === "zoom" && selectedZoomId) return false;
 						if (activeEffectSection === "audio" && selectedAudioId) return false;
 						if (selectedAnnotationId) return false; // Annotation editor handles its own but let's see
 						return true;
 					})() && "hidden",
 				)}
 			>
-				{activeEffectSection === "zoom" && selectedZoomId && (
-					<Button
-						onClick={() => {
-							if (selectedZoomId && onZoomDelete) onZoomDelete(selectedZoomId);
-						}}
-						variant="destructive-soft"
-						size="sm"
-						className="h-9 w-full gap-2 text-xs"
-					>
-						<Trash2 className="h-3 w-3" />
-						{tSettings("zoom.deleteZoom", "删除缩放")}
-					</Button>
-				)}
 				{activeEffectSection === "audio" && selectedAudioId && (
 					<Button
 						onClick={() => {

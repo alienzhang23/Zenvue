@@ -1115,6 +1115,7 @@ interface CursorTelemetryPoint {
 	cy: number;
 	pressure?: number;
 	typingFocus?: { cx: number; cy: number };
+	shortcut?: string;
 	interactionType?:
 		| "move"
 		| "click"

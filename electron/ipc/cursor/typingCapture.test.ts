@@ -41,4 +41,26 @@ describe("typing capture", () => {
 		tracker.reset();
 		expect(tracker.key({ keycode: 30 }, 2000)).toBeNull();
 	});
+	it("uses insertion-point changes, including navigation and scroll, during typing", () => {
+		const tracker = new TypingCapture();
+		const caret = { cx: 0.4, cy: 0.3 };
+		const afterNewline = { cx: 0.2, cy: 0.4 };
+		tracker.click(focus);
+		expect(tracker.updateCaret(caret, 900)).toBeNull();
+		expect(tracker.key({ keycode: 30 }, 1_000)).toEqual(caret);
+		expect(tracker.updateCaret(afterNewline, 1_035)).toEqual(afterNewline);
+		expect(tracker.key({ keycode: 57424 }, 1_200)).toEqual(afterNewline);
+		expect(tracker.updateCaret(caret, 2_600)).toEqual(caret);
+		expect(tracker.updateCaret(afterNewline, 2_701)).toBeNull();
+	});
+	it("rejects a known caret outside the capture and does not resume old typing", () => {
+		const tracker = new TypingCapture();
+		tracker.click(focus);
+		tracker.updateCaret(null, 800);
+		expect(tracker.key({ keycode: 30 }, 900)).toBeNull();
+		tracker.updateCaret(focus, 950);
+		expect(tracker.key({ keycode: 30 }, 1_000)).toEqual(focus);
+		tracker.reset();
+		expect(tracker.updateCaret({ cx: 0.4, cy: 0.4 }, 1_100)).toBeNull();
+	});
 });

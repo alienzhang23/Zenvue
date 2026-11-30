@@ -3,6 +3,10 @@ import {
 	type ArrowDirection,
 	BLUR_ANNOTATION_STRENGTH,
 } from "@/components/video-editor/types";
+import {
+	getSpotlightOpacity,
+	isAnnotationActiveAtTime,
+} from "@/components/video-editor/videoPlayback/annotationVisibility";
 
 export interface AnnotationRenderAssets {
 	imageCache: Map<string, HTMLImageElement>;
@@ -366,9 +370,7 @@ export async function renderAnnotations(
 	sceneTransform?: AnnotationSceneTransform,
 	coordinateRect?: AnnotationCoordinateRect,
 ): Promise<void> {
-	const activeAnnotations = annotations.filter(
-		(ann) => currentTimeMs >= ann.startMs && currentTimeMs <= ann.endMs,
-	);
+	const activeAnnotations = annotations.filter((ann) => isAnnotationActiveAtTime(ann, currentTimeMs));
 
 	const sortedAnnotations = [...activeAnnotations].sort((a, b) => a.zIndex - b.zIndex);
 	const annotationRect = coordinateRect ?? {
@@ -379,20 +381,26 @@ export async function renderAnnotations(
 	};
 
 	for (const annotation of sortedAnnotations) {
+		const isShortcut = annotation.type === "shortcut";
+		const bounds = isShortcut
+			? { x: 0, y: 0, width: canvasWidth, height: canvasHeight }
+			: annotationRect;
+		const transform = isShortcut ? undefined : sceneTransform;
 		const rect = transformAnnotationRect(
 			{
-				x: annotationRect.x + (annotation.position.x / 100) * annotationRect.width,
-				y: annotationRect.y + (annotation.position.y / 100) * annotationRect.height,
-				width: (annotation.size.width / 100) * annotationRect.width,
-				height: (annotation.size.height / 100) * annotationRect.height,
+				x: bounds.x + (annotation.position.x / 100) * bounds.width,
+				y: bounds.y + (annotation.position.y / 100) * bounds.height,
+				width: (annotation.size.width / 100) * bounds.width,
+				height: (annotation.size.height / 100) * bounds.height,
 			},
-			sceneTransform,
+			transform,
 		);
 		const { x, y, width, height } = rect;
-		const effectiveScaleFactor = scaleFactor * (sceneTransform?.scale ?? 1);
+		const effectiveScaleFactor = scaleFactor * (transform?.scale ?? 1);
 
 		switch (annotation.type) {
 			case "text":
+			case "shortcut":
 				renderText(ctx, annotation, x, y, width, height, effectiveScaleFactor);
 				break;
 
@@ -457,6 +465,22 @@ export async function renderAnnotations(
 				ctx.restore();
 				break;
 			}
+			case "spotlight": {
+				const opacity = getSpotlightOpacity(annotation, currentTimeMs);
+				if (opacity <= 0) break;
+				ctx.save();
+				ctx.beginPath();
+				ctx.rect(0, 0, canvasWidth, canvasHeight);
+				if (x < canvasWidth && y < canvasHeight && x + width > 0 && y + height > 0) {
+					const left = Math.max(0, x);
+					const top = Math.max(0, y);
+					ctx.rect(left, top, Math.min(canvasWidth, x + width) - left, Math.min(canvasHeight, y + height) - top);
+				}
+				ctx.fillStyle = `rgba(0, 0, 0, ${opacity})`;
+				ctx.fill("evenodd");
+				ctx.restore();
+				break;
+			}
 		}
 	}
 }
@@ -509,8 +533,9 @@ export async function renderAnnotationToCanvas(
 			);
 			break;
 		case "blur":
-			// Blur annotations must sample already-rendered scene pixels,
-			// so they cannot be rasterized as standalone sprites.
+		case "spotlight":
+		case "shortcut":
+			// These overlays are composited in output space.
 			return null;
 	}
 

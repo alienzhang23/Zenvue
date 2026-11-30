@@ -12,6 +12,7 @@ type UseCursorTelemetryInput = {
 	videoSourcePath: string | null;
 	duration: number;
 	loopCursor: boolean;
+	loadRawShortcuts: boolean;
 	timeline: ReturnType<typeof useTimelineState>;
 	pendingFreshRecordingAutoZoomPathRef: MutableRefObject<string | null>;
 	autoSuggestedVideoPathRef: MutableRefObject<string | null>;
@@ -22,6 +23,7 @@ export function useCursorTelemetry({
 	videoSourcePath,
 	duration,
 	loopCursor,
+	loadRawShortcuts,
 	timeline,
 	pendingFreshRecordingAutoZoomPathRef,
 	autoSuggestedVideoPathRef,
@@ -34,8 +36,10 @@ export function useCursorTelemetry({
 		let retryAttempts = 0;
 		const scheduleRetry = () => {
 			if (
-				pendingFreshRecordingAutoZoomPathRef.current !== videoPath ||
-				autoSuggestedVideoPathRef.current === videoPath ||
+				(!loadRawShortcuts && (
+					pendingFreshRecordingAutoZoomPathRef.current !== videoPath ||
+					autoSuggestedVideoPathRef.current === videoPath
+				)) ||
 				retryAttempts >= 12
 			) {
 				return;
@@ -84,6 +88,7 @@ export function useCursorTelemetry({
 	}, [
 		videoPath,
 		videoSourcePath,
+		loadRawShortcuts,
 		setCursorTelemetry,
 		setCursorTelemetrySourcePath,
 		pendingFreshRecordingAutoZoomPathRef,

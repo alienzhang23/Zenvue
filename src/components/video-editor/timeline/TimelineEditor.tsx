@@ -1,4 +1,5 @@
-import { Plus } from "@/components/ui/icons";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem } from "@/components/ui/dropdown-menu";
+import { Plus, Trash } from "@/components/ui/icons";
 import type { Span } from "dnd-timeline";
 import { forwardRef, useEffect, useMemo, useRef, useState } from "react";
 import type {
@@ -57,7 +58,7 @@ export interface TimelineEditorProps {
 	selectedClipId?: string | null;
 	onSelectClip?: (id: string | null) => void;
 	annotationRegions?: AnnotationRegion[];
-	onAnnotationAdded?: (span: Span, trackIndex?: number) => void;
+	onAnnotationAdded?: (span: Span, trackIndex?: number, type?: "text" | "spotlight") => void;
 	onAnnotationSpanChange?: (id: string, span: Span, trackIndex?: number) => void;
 	onAnnotationDelete?: (id: string) => void;
 	selectedAnnotationId?: string | null;
@@ -108,10 +109,17 @@ export interface TimelineEditorHandle {
 	addZoom: () => void;
 	suggestZooms: () => void;
 	splitClip: () => void;
-	addAnnotation: (trackIndex?: number) => void;
+	addAnnotation: (trackIndex?: number, type?: "text" | "spotlight") => void;
 	addAudio: (trackIndex?: number) => Promise<void>;
 	keyframes: { id: string; time: number }[];
 }
+
+type SegmentMenuTarget = {
+	id: string;
+	kind: "clip" | "zoom";
+	x: number;
+	y: number;
+};
 
 const TimelineEditor = forwardRef<TimelineEditorHandle, TimelineEditorProps>(
 	function TimelineEditor(
@@ -193,6 +201,8 @@ const TimelineEditor = forwardRef<TimelineEditorHandle, TimelineEditorProps>(
 
 		const timelineContainerRef = useRef<HTMLDivElement>(null);
 		const isTimelineFocusedRef = useRef(false);
+		const segmentMenuAnchorRef = useRef<HTMLElement>(null);
+		const [segmentMenu, setSegmentMenu] = useState<SegmentMenuTarget | null>(null);
 		const { setRange, clampedRange, handleTimelineWheel } = useTimelineRange({
 			totalMs,
 			timelineContainerRef,
@@ -419,6 +429,11 @@ const TimelineEditor = forwardRef<TimelineEditorHandle, TimelineEditorProps>(
 			);
 		}
 
+		const segmentDeleteLabel =
+			segmentMenu?.kind === "zoom"
+				? t("zoom.deleteZoom", "删除缩放")
+				: t("clip.delete", "删除片段");
+
 		return (
 			<div className="flex-1 min-h-0 flex flex-col bg-transparent overflow-hidden">
 				<div
@@ -441,6 +456,29 @@ const TimelineEditor = forwardRef<TimelineEditorHandle, TimelineEditorProps>(
 						setSelectedKeyframeId(null);
 						setSelectAllBlocksActive(false);
 					}}
+					onContextMenu={(event) => {
+						const item = (event.target as Element).closest<HTMLElement>(
+							"[data-timeline-item-id]",
+						);
+						if (!item || isLoading) return;
+						const { timelineItemId, variant } = item.dataset;
+						if (!timelineItemId || (variant !== "clip" && variant !== "zoom")) return;
+						if (variant === "clip" && !onClipDelete) return;
+						event.preventDefault();
+						event.stopPropagation();
+						segmentMenuAnchorRef.current = item;
+						const keyboardAnchor =
+							event.clientX === 0 && event.clientY === 0
+								? item.getBoundingClientRect()
+								: null;
+						setSegmentMenu({
+							id: timelineItemId,
+							kind: variant,
+							x: keyboardAnchor?.left ?? event.clientX,
+							y: keyboardAnchor?.bottom ?? event.clientY,
+						});
+					}}
+					onScroll={() => setSegmentMenu(null)}
 					onWheel={handleTimelineWheel}
 				>
 					<TimelineWrapper
@@ -518,6 +556,34 @@ const TimelineEditor = forwardRef<TimelineEditorHandle, TimelineEditorProps>(
 						/>
 					</TimelineWrapper>
 				</div>
+				{segmentMenu && (
+					<DropdownMenu
+						open
+						trigger="contextMenu"
+						onOpenChange={(open) => {
+							if (!open) setSegmentMenu(null);
+						}}
+					>
+						<DropdownMenuContent
+							triggerRef={segmentMenuAnchorRef}
+							getTargetRect={() => new DOMRect(segmentMenu.x, segmentMenu.y, 0, 0)}
+							sideOffset={2}
+							isNonModal
+						>
+							<DropdownMenuItem
+								textValue={segmentDeleteLabel}
+								onAction={() => {
+									setSegmentMenu(null);
+									if (segmentMenu.kind === "zoom") onZoomDelete(segmentMenu.id);
+									else onClipDelete?.(segmentMenu.id);
+								}}
+							>
+								<Trash className="size-4" />
+								{segmentDeleteLabel}
+							</DropdownMenuItem>
+						</DropdownMenuContent>
+					</DropdownMenu>
+				)}
 			</div>
 		);
 	},

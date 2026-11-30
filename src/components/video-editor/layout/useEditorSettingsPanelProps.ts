@@ -93,7 +93,8 @@ export function useEditorSettingsPanelProps(input: Input): ComponentProps<typeof
 		selectedZoomMode: selectedZoom?.mode ?? (timeline.selectedZoomId ? "auto" : null),
 		onZoomModeChange: (mode) =>
 			timeline.selectedZoomId && zoomCommands.handleZoomModeChange(mode),
-		onZoomDelete: zoomCommands.handleZoomDelete,
+		hasZoomRegions: timeline.zoomRegions.length > 0,
+		onApplyZoomDepthToAll: zoomCommands.handleApplyZoomDepthToAll,
 		selectedClipId: timeline.selectedClipId,
 		selectedClipSpeed: selectedClip?.speed ?? (timeline.selectedClipId ? 1 : null),
 		selectedClipMuted: selectedClip?.muted ?? (timeline.selectedClipId ? false : null),
@@ -222,6 +223,7 @@ export function useEditorSettingsPanelProps(input: Input): ComponentProps<typeof
 		onAnnotationFigureDataChange: annotationCommands.handleAnnotationFigureDataChange,
 		onAnnotationBlurIntensityChange: annotationCommands.handleAnnotationBlurIntensityChange,
 		onAnnotationBlurColorChange: annotationCommands.handleAnnotationBlurColorChange,
+		onAnnotationEffectOptionsChange: annotationCommands.handleAnnotationEffectOptionsChange,
 		onAnnotationDelete: annotationCommands.handleAnnotationDelete,
 	};
 }

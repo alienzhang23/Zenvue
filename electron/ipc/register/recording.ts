@@ -1,3 +1,4 @@
+import { registerRecordingCommand } from "../../recordingCommands";
 import { setWindowsCaptureFrameSize } from "../state";
 import { clearSelectedSourceHighlight, refreshSelectedSourceHighlight } from "./sources";
 import type { ChildProcessWithoutNullStreams } from "node:child_process";
@@ -10,7 +11,6 @@ import {
 	BrowserWindow,
 	desktopCapturer,
 	dialog,
-	ipcMain,
 	shell,
 	systemPreferences,
 } from "electron";
@@ -19,7 +19,7 @@ import { showCursor } from "../../cursorHider";
 import { beginHudCaptureProtection, getHudOverlayCaptureProtectionEnabled } from "../../windows";
 import { ALLOW_RECORDLY_WINDOW_CAPTURE } from "../constants";
 import { startWindowBoundsCapture, stopWindowBoundsCapture } from "../cursor/bounds";
-import { startInteractionCapture, stopInteractionCapture } from "../cursor/interaction";
+import { resetKeyboardCapture, startInteractionCapture, stopInteractionCapture } from "../cursor/interaction";
 import { startNativeCursorMonitor, stopNativeCursorMonitor } from "../cursor/monitor";
 import {
 	normalizeCursorTelemetrySamples,
@@ -401,7 +401,7 @@ async function resolveExistingPath(...candidates: Array<string | null | undefine
 export function registerRecordingHandlers(
 	onRecordingStateChange?: (recording: boolean, sourceName: string) => void,
 ) {
-	ipcMain.handle(
+	registerRecordingCommand(
 		"start-native-screen-recording",
 		async (_, source: SelectedSource, options?: NativeMacRecordingOptions) => {
 			// Protect the HUD at the capture boundary, before the renderer publishes recording state.
@@ -983,7 +983,7 @@ export function registerRecordingHandlers(
 		},
 	);
 
-	ipcMain.handle("stop-native-screen-recording", async () => {
+	registerRecordingCommand("stop-native-screen-recording", async () => {
 		const start = Date.now();
 		console.log("[PERF:MAIN] Handler: stop-native-screen-recording: STARTED");
 		try {
@@ -1332,7 +1332,7 @@ export function registerRecordingHandlers(
 		}
 	});
 
-	ipcMain.handle("recover-native-screen-recording", async () => {
+	registerRecordingCommand("recover-native-screen-recording", async () => {
 		if (process.platform !== "darwin") {
 			return {
 				success: false,
@@ -1351,7 +1351,7 @@ export function registerRecordingHandlers(
 		};
 	});
 
-	ipcMain.handle("pause-native-screen-recording", async () => {
+	registerRecordingCommand("pause-native-screen-recording", async () => {
 		if (process.platform === "win32") {
 			if (!windowsNativeCaptureActive || !windowsCaptureProcess) {
 				return { success: false, message: "No native Windows screen recording is active." };
@@ -1407,7 +1407,7 @@ export function registerRecordingHandlers(
 		}
 	});
 
-	ipcMain.handle("resume-native-screen-recording", async () => {
+	registerRecordingCommand("resume-native-screen-recording", async () => {
 		if (process.platform === "win32") {
 			if (!windowsNativeCaptureActive || !windowsCaptureProcess) {
 				return { success: false, message: "No native Windows screen recording is active." };
@@ -1463,7 +1463,7 @@ export function registerRecordingHandlers(
 		}
 	});
 
-	ipcMain.handle("get-system-cursor-assets", async () => {
+	registerRecordingCommand("get-system-cursor-assets", async () => {
 		try {
 			return { success: true, cursors: await getSystemCursorAssets() };
 		} catch (error) {
@@ -1472,15 +1472,15 @@ export function registerRecordingHandlers(
 		}
 	});
 
-	ipcMain.handle("is-native-windows-capture-available", async () => {
+	registerRecordingCommand("is-native-windows-capture-available", async () => {
 		return { available: await isNativeWindowsCaptureAvailable() };
 	});
 
-	ipcMain.handle("get-last-native-capture-diagnostics", async () => {
+	registerRecordingCommand("get-last-native-capture-diagnostics", async () => {
 		return { success: true, diagnostics: lastNativeCaptureDiagnostics };
 	});
 
-	ipcMain.handle("get-video-audio-fallback-paths", async (_event, videoPath: string) => {
+	registerRecordingCommand("get-video-audio-fallback-paths", async (_event, videoPath: string) => {
 		if (!videoPath) {
 			return { success: true, paths: [], startDelayMsByPath: {} };
 		}
@@ -1498,7 +1498,7 @@ export function registerRecordingHandlers(
 		}
 	});
 
-	ipcMain.handle("mux-native-windows-recording", async (_event, expectedDurationMs?: number) => {
+	registerRecordingCommand("mux-native-windows-recording", async (_event, expectedDurationMs?: number) => {
 		const start = Date.now();
 		console.log("[PERF:MAIN] Handler: mux-native-windows-recording: STARTED");
 		try {
@@ -1612,7 +1612,7 @@ export function registerRecordingHandlers(
 		}
 	});
 
-	ipcMain.handle("start-ffmpeg-recording", async (_, source: SelectedSource) => {
+	registerRecordingCommand("start-ffmpeg-recording", async (_, source: SelectedSource) => {
 		if (ffmpegCaptureProcess) {
 			return { success: false, message: "An FFmpeg recording is already active." };
 		}
@@ -1654,7 +1654,7 @@ export function registerRecordingHandlers(
 		}
 	});
 
-	ipcMain.handle("stop-ffmpeg-recording", async () => {
+	registerRecordingCommand("stop-ffmpeg-recording", async () => {
 		if (!ffmpegScreenRecordingActive) {
 			return { success: false, message: "No FFmpeg recording is active." };
 		}
@@ -1692,7 +1692,7 @@ export function registerRecordingHandlers(
 		}
 	});
 
-	ipcMain.handle(
+	registerRecordingCommand(
 		"store-microphone-sidecar",
 		async (
 			_,
@@ -1843,7 +1843,7 @@ export function registerRecordingHandlers(
 		},
 	);
 
-	ipcMain.handle("store-recorded-video", async (_, videoData: ArrayBuffer, fileName: unknown) => {
+	registerRecordingCommand("store-recorded-video", async (_, videoData: ArrayBuffer, fileName: unknown) => {
 		try {
 			const recordingsDir = await getRecordingsDir();
 			const videoPath = resolveRecordedVideoStoragePath(recordingsDir, fileName);
@@ -1859,7 +1859,7 @@ export function registerRecordingHandlers(
 		}
 	});
 
-	ipcMain.handle("get-recorded-video-path", async () => {
+	registerRecordingCommand("get-recorded-video-path", async () => {
 		try {
 			const recordingsDir = await getRecordingsDir();
 			const entries = await fs.readdir(recordingsDir, { withFileTypes: true });
@@ -1906,7 +1906,7 @@ export function registerRecordingHandlers(
 		}
 	});
 
-	ipcMain.handle("set-recording-state", (_, recording: boolean) => {
+	registerRecordingCommand("set-recording-state", (_, recording: boolean) => {
 		if (recording) {
 			stopCursorCapture();
 			stopInteractionCapture();
@@ -1953,18 +1953,19 @@ export function registerRecordingHandlers(
 		}
 	});
 
-	ipcMain.handle("pause-cursor-capture", (_, pausedAtMs?: unknown) => {
+	registerRecordingCommand("pause-cursor-capture", (_, pausedAtMs?: unknown) => {
 		pauseCursorCaptureAtBoundary(normalizeRendererTimestampMs(pausedAtMs));
+		resetKeyboardCapture();
 		return { success: true };
 	});
 
-	ipcMain.handle("resume-cursor-capture", (_, resumedAtMs?: unknown) => {
+	registerRecordingCommand("resume-cursor-capture", (_, resumedAtMs?: unknown) => {
 		resumeCursorCapture(normalizeRendererTimestampMs(resumedAtMs));
 		sampleCursorPoint();
 		return { success: true };
 	});
 
-	ipcMain.handle("get-cursor-telemetry", async (_, videoPath?: string) => {
+	registerRecordingCommand("get-cursor-telemetry", async (_, videoPath?: string) => {
 		const targetVideoPath = normalizeVideoSourcePath(videoPath ?? currentVideoPath);
 		if (!targetVideoPath) {
 			return { success: true, samples: [] };
@@ -1992,7 +1993,7 @@ export function registerRecordingHandlers(
 		}
 	});
 
-	ipcMain.handle(
+	registerRecordingCommand(
 		"set-cursor-telemetry",
 		async (_, videoPath: string | undefined, samples: CursorTelemetryPoint[]) => {
 			const targetVideoPath = normalizeVideoSourcePath(videoPath ?? currentVideoPath);

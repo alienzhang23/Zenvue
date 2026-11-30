@@ -7,6 +7,7 @@ export const MIN_FRESH_RECORDING_AUTO_ZOOM_SOURCE_ASPECT_RATIO = 1.2;
 
 export interface ZoomDwellCandidate {
 	centerTimeMs: number;
+	endTimeMs?: number;
 	focus: ZoomFocus;
 	strength: number;
 }
@@ -254,6 +255,22 @@ export function detectInteractionCandidates(
 	for (const clickSample of clickEvents) {
 		// Classify what happened AFTER this click by analyzing cursor trajectory
 		const kind = classifyPostClickBehavior(samples, clickSample);
+		// Keep the camera on the selection until release, including slow and
+		// multiline drags. Never associate a release beyond the next press.
+		const nextPress = samples.find(
+			(s) => s.timeMs > clickSample.timeMs && isExplicitClickType(s.interactionType),
+		);
+		const release = samples.find(
+			(s) =>
+				s.timeMs > clickSample.timeMs &&
+				s.interactionType === "mouseup" &&
+				(!nextPress || s.timeMs < nextPress.timeMs),
+		);
+		const selection =
+			release &&
+			Math.hypot(release.cx - clickSample.cx, release.cy - clickSample.cy) > 0.015 &&
+			release.timeMs - clickSample.timeMs >= 160 &&
+			(kind === "text-selection" || clickSample.cursorType === "text");
 
 		const baseStrength =
 			kind === "double-click-like"
@@ -268,7 +285,10 @@ export function detectInteractionCandidates(
 
 		explicitInteractionCandidates.push({
 			centerTimeMs: Math.round(clickSample.timeMs),
-			focus: { cx: clickSample.cx, cy: clickSample.cy },
+			endTimeMs: selection ? release.timeMs : undefined,
+			focus: selection
+				? { cx: (clickSample.cx + release.cx) / 2, cy: (clickSample.cy + release.cy) / 2 }
+				: { cx: clickSample.cx, cy: clickSample.cy },
 			strength: baseStrength,
 			kind,
 			source: "explicit",
@@ -335,7 +355,7 @@ function buildClickClusters(
 	const clusters: Array<{ firstMs: number; lastMs: number; focus: ZoomFocus }> = [];
 
 	let clusterStart = sorted[0].centerTimeMs;
-	let clusterEnd = sorted[0].centerTimeMs;
+	let clusterEnd = sorted[0].endTimeMs ?? sorted[0].centerTimeMs;
 	let bestStrength = sorted[0].strength;
 	let bestFocus = sorted[0].focus;
 	let sumCx = sorted[0].focus.cx;
@@ -355,7 +375,7 @@ function buildClickClusters(
 				CLICK_CLUSTER_MAX_FOCUS_DISTANCE
 		) {
 			// Extend current cluster
-			clusterEnd = Math.max(clusterEnd, click.centerTimeMs);
+			clusterEnd = Math.max(clusterEnd, click.endTimeMs ?? click.centerTimeMs);
 			if (click.strength > bestStrength) {
 				bestStrength = click.strength;
 				bestFocus = click.focus;
@@ -371,7 +391,7 @@ function buildClickClusters(
 				focus: bestFocus ?? { cx: sumCx / count, cy: sumCy / count },
 			});
 			clusterStart = click.centerTimeMs;
-			clusterEnd = click.centerTimeMs;
+			clusterEnd = click.endTimeMs ?? click.centerTimeMs;
 			bestStrength = click.strength;
 			bestFocus = click.focus;
 			sumCx = click.focus.cx;

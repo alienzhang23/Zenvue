@@ -269,6 +269,7 @@ export default function Item({
 			{...listeners}
 			{...attributes}
 			data-timeline-item="true"
+			data-timeline-item-id={id}
 			data-variant={variant}
 			data-start-ms={span.start}
 			data-end-ms={span.end}
@@ -277,7 +278,12 @@ export default function Item({
 					? `Clip${clipSpeedLabel ? ` ${clipSpeedLabel}` : ""} · ${timeLabel}`
 					: undefined
 			}
-			onPointerDownCapture={handleSelect}
+			onPointerDownCapture={(event) => {
+				if (event.button === 0) handleSelect();
+			}}
+			onPointerDown={(event) => {
+				if (event.button === 0) listeners?.onPointerDown?.(event);
+			}}
 			onDoubleClick={(event) => {
 				if (!onDoubleClick) return;
 				event.stopPropagation();

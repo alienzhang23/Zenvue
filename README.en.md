@@ -31,7 +31,7 @@ npm run package:local
 
 Use Node.js 22 or later and npm. On Windows, native builds require Visual Studio C++ Build Tools (including the Windows SDK) and CMake. The optional NVIDIA CUDA compositor also requires the CUDA Toolkit and the NVIDIA Video Codec SDK under their own licenses. The install script rebuilds native modules and prepares platform helpers; see [release instructions](RELEASING.md) for build steps and limitations.
 
-`package:local` produces a Windows unpacked application under `release/zenvue`. It reuses the native helpers staged in `electron/native/bin`; these generated binaries are not committed. A fresh clone must prepare them with `npm run build:platform-native-helpers` before packaging. Electron packaging may download its runtime and icon-editing tools. No absolute path to the old desktop workspace is required.
+`package:local` produces a Windows unpacked application under `release/zenvue-1.5.6`. It reuses the native helpers staged in `electron/native/bin`; these generated binaries are not committed. A fresh clone must prepare them with `npm run build:platform-native-helpers` before packaging. Electron packaging may download its runtime and icon-editing tools.
 
 The approved design and transparent master are in `branding/`. `scripts/generate-brand-icons.py` exports the PNG, Windows ICO and macOS ICNS assets using Pillow. This is format conversion and resizing of the approved master; it does not redraw the logo.
 

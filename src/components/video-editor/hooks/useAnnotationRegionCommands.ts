@@ -2,6 +2,7 @@ import type { Span } from "dnd-timeline";
 import { type Dispatch, type MutableRefObject, type SetStateAction, useCallback } from "react";
 import {
 	type AnnotationRegion,
+	type AnnotationEffectOptions,
 	DEFAULT_ANNOTATION_POSITION,
 	DEFAULT_ANNOTATION_SIZE,
 	DEFAULT_ANNOTATION_STYLE,
@@ -29,15 +30,15 @@ export function useAnnotationRegionCommands({
 	nextAnnotationZIndexRef,
 }: UseAnnotationRegionCommandsParams) {
 	const handleAnnotationAdded = useCallback(
-		(span: Span, trackIndex = 0) => {
+		(span: Span, trackIndex = 0, type: "text" | "spotlight" = "text") => {
 			const id = `annotation-${nextAnnotationIdRef.current++}`;
 			const newRegion: AnnotationRegion = {
 				id,
 				startMs: Math.round(span.start),
 				endMs: Math.round(span.end),
-				type: "text",
-				content: "Enter text...",
-				position: { ...DEFAULT_ANNOTATION_POSITION },
+				type,
+				content: type === "text" ? "Enter text..." : "",
+				position: type === "spotlight" ? { x: 35, y: 40 } : { ...DEFAULT_ANNOTATION_POSITION },
 				size: { ...DEFAULT_ANNOTATION_SIZE },
 				style: { ...DEFAULT_ANNOTATION_STYLE },
 				zIndex: nextAnnotationZIndexRef.current++,
@@ -93,7 +94,8 @@ export function useAnnotationRegionCommands({
 			setAnnotationRegions((current) =>
 				current.map((region) => {
 					if (region.id !== id) return region;
-					if (region.type === "text") return { ...region, content, textContent: content };
+					if (region.type === "text" || region.type === "shortcut")
+						return { ...region, content, textContent: content };
 					if (region.type === "image")
 						return { ...region, content, imageContent: content };
 					return { ...region, content };
@@ -108,7 +110,7 @@ export function useAnnotationRegionCommands({
 			setAnnotationRegions((current) =>
 				current.map((region) => {
 					if (region.id !== id) return region;
-					const updated = { ...region, type };
+					const updated = { ...region, type, hidden: undefined };
 					if (type === "text") updated.content = region.textContent || "Enter text...";
 					else if (type === "image") updated.content = region.imageContent || "";
 					else if (type === "figure") {
@@ -117,7 +119,7 @@ export function useAnnotationRegionCommands({
 					} else if (type === "blur") {
 						updated.content = "";
 						if (region.blurIntensity === undefined) updated.blurIntensity = 20;
-					}
+					} else if (type === "spotlight") updated.content = "";
 					return updated;
 				}),
 			);
@@ -156,6 +158,10 @@ export function useAnnotationRegionCommands({
 		(id: string, blurColor: string) => updateRegion(id, { blurColor }),
 		[updateRegion],
 	);
+	const handleAnnotationEffectOptionsChange = useCallback(
+		(id: string, patch: AnnotationEffectOptions) => updateRegion(id, patch),
+		[updateRegion],
+	);
 	const handleAnnotationPositionChange = useCallback(
 		(id: string, position: { x: number; y: number }) => updateRegion(id, { position }),
 		[updateRegion],
@@ -175,6 +181,7 @@ export function useAnnotationRegionCommands({
 		handleAnnotationFigureDataChange,
 		handleAnnotationBlurIntensityChange,
 		handleAnnotationBlurColorChange,
+		handleAnnotationEffectOptionsChange,
 		handleAnnotationPositionChange,
 		handleAnnotationSizeChange,
 	};

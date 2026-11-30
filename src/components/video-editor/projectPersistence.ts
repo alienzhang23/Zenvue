@@ -1,6 +1,7 @@
 import { getLocalMediaServerPath } from "@/lib/localMediaUrl";
 import type { SourceAudioTrackSettings } from "@/components/video-editor/audio/audioTypes";
 import { DEFAULT_WALLPAPER_PATH } from "@/lib/wallpapers";
+import { normalizeWebcamBackground } from "@/lib/webcam/backgroundSettings";
 import { ASPECT_RATIOS, type AspectRatio, isCustomAspectRatio } from "@/utils/aspectRatioUtils";
 import { closeClipGaps, rippleRegionAnchors, rippleRegions } from "./clipSequence";
 import { CURSOR_MOTION_PRESETS, resolveCursorMotionPresetId } from "./cursorMotionPresets";
@@ -545,7 +546,9 @@ export function normalizeProjectEditor(editor: Partial<ProjectEditorState>): Pro
 						type:
 							region.type === "image" ||
 							region.type === "figure" ||
-							region.type === "blur"
+							region.type === "blur" ||
+							region.type === "spotlight" ||
+							region.type === "shortcut"
 								? region.type
 								: "text",
 						content: typeof region.content === "string" ? region.content : "",
@@ -597,6 +600,17 @@ export function normalizeProjectEditor(editor: Partial<ProjectEditorState>): Pro
 							: 20,
 						blurColor:
 							typeof region.blurColor === "string" ? region.blurColor : undefined,
+						...(region.hidden === true ? { hidden: true } : {}),
+						...(region.type === "spotlight"
+							? {
+									spotlightOpacity: isFiniteNumber(region.spotlightOpacity)
+										? clamp(region.spotlightOpacity, 0, 100)
+										: undefined,
+									spotlightFadeMs: isFiniteNumber(region.spotlightFadeMs)
+										? clamp(region.spotlightFadeMs, 0, 2000)
+										: undefined,
+								}
+							: {}),
 						trackIndex: isFiniteNumber(region.trackIndex)
 							? Math.max(0, Math.floor(region.trackIndex))
 							: 0,
@@ -764,6 +778,7 @@ export function normalizeProjectEditor(editor: Partial<ProjectEditorState>): Pro
 
 	const webcam: Partial<WebcamOverlaySettings> =
 		editor.webcam && typeof editor.webcam === "object" ? editor.webcam : {};
+	const webcamBackground = normalizeWebcamBackground(webcam.background);
 	const webcamSourcePath = typeof webcam.sourcePath === "string" ? webcam.sourcePath : null;
 	const legacyZoomScaleEffect = isFiniteNumber(
 		(webcam as Partial<{ zoomScaleEffect: number }>).zoomScaleEffect,
@@ -954,6 +969,7 @@ export function normalizeProjectEditor(editor: Partial<ProjectEditorState>): Pro
 					? webcam.enabled
 					: DEFAULT_WEBCAM_OVERLAY.enabled,
 			sourcePath: webcamSourcePath,
+			...(webcamBackground ? { background: webcamBackground } : {}),
 			mirror:
 				typeof webcam.mirror === "boolean" ? webcam.mirror : DEFAULT_WEBCAM_OVERLAY.mirror,
 			cropRegion: normalizeWebcamCropRegion(webcam.cropRegion),

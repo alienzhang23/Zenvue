@@ -1,7 +1,8 @@
 import { stopWindowsGeometryQueries } from "./ipc/windowsWindowControl";
 import { clearSelectedSourceHighlight } from "./ipc/register/sources";
-import { activateTrayClick, shouldUseTray } from "./trayBehavior";
+import { activateTrayClick, shouldQuitWhenAllWindowsClosed, shouldUseTray } from "./trayBehavior";
 import { createRecordingSafetyController } from "./recordingSafety";
+import { startAgentControl, requestAgentRecordingStop } from "./agentControl";
 import { stopNativeCursorMonitor } from "./ipc/cursor/monitor";
 import { stopInteractionCapture } from "./ipc/cursor/interaction";
 import { stopCursorCapture } from "./ipc/cursor/telemetry";
@@ -217,22 +218,6 @@ function closeEditorWindowBypassingUnsavedPrompt(window: BrowserWindow | null) {
 		editorHasUnsavedChanges = false;
 	}
 	window.close();
-}
-
-function closeEditorWindowToHud(window: BrowserWindow | null) {
-	if (!window || window.isDestroyed()) {
-		return;
-	}
-
-	// The HUD renderer normally remains hidden while the editor is open so
-	// recording finalization can continue. Restore that HUD before destroying
-	// the editor, keeping Zenvue in its ready-to-record state on the taskbar.
-	window.hide();
-	if (mainWindow === window) {
-		mainWindow = null;
-	}
-	createWindow();
-	closeEditorWindowBypassingUnsavedPrompt(window);
 }
 
 function restoreWindowSafely(window: BrowserWindow | null) {
@@ -697,6 +682,7 @@ ipcMain.handle("check-for-app-updates", async () => {
 });
 
 const recordingSafety = createRecordingSafetyController({
+	stopExternalRecording: requestAgentRecordingStop,
 	getRecordingWindow: getHudOverlayWindow,
 	showControls: () => {
 		showHudOverlayFromTray();
@@ -816,8 +802,12 @@ function createEditorWindowWrapper() {
 	});
 
 	const closeAfterSave = () => {
-		if (process.platform === "win32" && !isAppQuitting) closeEditorWindowToHud(editorWindow);
-		else closeEditorWindowBypassingUnsavedPrompt(editorWindow);
+		if (isAppQuitting) {
+			isForceClosing = true;
+			app.quit();
+			return;
+		}
+		closeEditorWindowBypassingUnsavedPrompt(editorWindow);
 	};
 	let closeSaveRequestId = 0;
 	const closeSave = createSaveBeforeCloseController({
@@ -849,13 +839,7 @@ function createEditorWindowWrapper() {
 	});
 	editorWindow.once("closed", closeSave.dispose);
 	editorWindow.on("close", (event) => {
-		if (isForceClosing || !editorHasUnsavedChanges) {
-			if (process.platform === "win32" && !isForceClosing && !isAppQuitting) {
-				event.preventDefault();
-				closeEditorWindowToHud(editorWindow);
-			}
-			return;
-		}
+		if (isForceClosing || !editorHasUnsavedChanges) return;
 		event.preventDefault();
 		closeSave.start();
 	});
@@ -878,13 +862,16 @@ app.on("before-quit", (event) => {
 		event.preventDefault();
 		return;
 	}
+	isAppQuitting = true;
+});
+
+app.on("will-quit", () => {
 	recordingSafety.setRecording(false);
 	stopCursorCapture();
 	stopInteractionCapture();
 	stopNativeCursorMonitor();
 	clearSelectedSourceHighlight();
 	stopWindowsGeometryQueries();
-	isAppQuitting = true;
 	authCallbacks.close();
 	void clearRecordingTrashUndo().catch((error) =>
 		console.warn("Could not clear recording undo cache", error),
@@ -896,7 +883,7 @@ app.on("before-quit", (event) => {
 });
 
 app.on("window-all-closed", () => {
-	if (IS_SMOKE_EXPORT || process.platform !== "darwin") {
+	if (shouldQuitWhenAllWindowsClosed(process.platform, tray !== null, IS_SMOKE_EXPORT)) {
 		app.quit();
 	}
 });
@@ -1003,8 +990,8 @@ app.whenReady().then(async () => {
 			hud.close();
 		}
 
-		// If this was the last window (or we are in a state where we should quit), do it.
-		// We use a small delay to allow window.close() to propagate.
+		if (tray && !IS_SMOKE_EXPORT) return;
+		// Let the close propagate before checking for any remaining windows.
 		setTimeout(() => {
 			const windows = BrowserWindow.getAllWindows().filter((w) => !w.isDestroyed());
 			if (windows.length === 0) {
@@ -1059,6 +1046,7 @@ app.whenReady().then(async () => {
 		},
 	);
 
+	await startAgentControl();
 	if (IS_SMOKE_EXPORT || process.env.RECORDLY_DEV_OPEN_RECORDING_INPUT) {
 		await logSmokeExportGpuDiagnostics();
 		if (IS_SMOKE_EXPORT) {

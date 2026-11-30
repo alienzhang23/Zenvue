@@ -158,6 +158,17 @@ export function useZoomRegionCommands({
 		},
 		[selectedZoomId, setZoomRegions],
 	);
+	const handleApplyZoomDepthToAll = useCallback(
+		(depth: ZoomDepth) => {
+			setZoomRegions((current) => {
+				if (current.every((region) => region.depth === depth)) return current;
+				return current.map((region) =>
+					region.depth === depth ? region : { ...region, depth },
+				);
+			});
+		},
+		[setZoomRegions],
+	);
 	const handleZoomModeChange = useCallback(
 		(mode: ZoomMode) => {
 			if (!selectedZoomId) return;
@@ -184,6 +195,7 @@ export function useZoomRegionCommands({
 		handleZoomSpanChange,
 		handleZoomFocusChange,
 		handleZoomDepthChange,
+		handleApplyZoomDepthToAll,
 		handleZoomModeChange,
 		handleZoomDelete,
 	};

@@ -12,7 +12,7 @@ import {
 	setNativeCursorMonitorProcess,
 } from "../state";
 import type { CursorVisualType } from "../types";
-import { recordCursorMouseDown, recordCursorMouseUp } from "./interaction";
+import { recordCaretPosition, recordCursorMouseDown, recordCursorMouseUp } from "./interaction";
 
 export function emitCursorStateChanged(cursorType: CursorVisualType) {
 	BrowserWindow.getAllWindows().forEach((window) => {
@@ -28,6 +28,16 @@ export function handleCursorMonitorStdout(chunk: Buffer) {
 	setNativeCursorMonitorOutputBuffer(lines.pop() ?? "");
 
 	for (const line of lines) {
+		const caretMatch = line.match(/^CARET:(?:(-?\d+):(-?\d+):(\d+)|none)$/);
+		if (caretMatch) {
+			recordCaretPosition(
+				caretMatch[1] === undefined
+					? undefined
+					: { x: Number(caretMatch[1]), y: Number(caretMatch[2]) },
+				caretMatch[3] === undefined ? undefined : Number(caretMatch[3]),
+			);
+			continue;
+		}
 		const interactionMatch = line.match(/^INTERACTION:(mousedown|mouseup)(?::([123]))?$/);
 		if (interactionMatch) {
 			if (interactionMatch[1] === "mouseup") {
@@ -63,6 +73,7 @@ export function handleCursorMonitorStdout(chunk: Buffer) {
 }
 
 export function stopNativeCursorMonitor() {
+	recordCaretPosition();
 	setCurrentCursorVisualType("arrow");
 
 	if (!nativeCursorMonitorProcess) {
@@ -140,7 +151,9 @@ export async function startNativeCursorMonitor() {
 			}
 		});
 
-		if (spawned.stdout) spawned.stdout.on("data", handleCursorMonitorStdout);
+		spawned.stdout?.on("data", (chunk: Buffer) => {
+			if (nativeCursorMonitorProcess === spawned) handleCursorMonitorStdout(chunk);
+		});
 		if (spawned.stderr) {
 			spawned.stderr.on("data", () => {
 				// Drain stderr so helper logging cannot block the process.

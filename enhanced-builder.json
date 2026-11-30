@@ -3,7 +3,7 @@
 	"extraMetadata": {
 		"name": "zenvue",
 		"productName": "Zenvue",
-		"version": "1.4.4"
+		"version": "1.5.6"
 	},
 	"npmRebuild": false,
 	"win": {
@@ -11,7 +11,7 @@
 		"executableName": "Zenvue"
 	},
 	"directories": {
-		"output": "release/zenvue"
+		"output": "release/zenvue-1.5.6"
 	},
 	"extends": "./electron-builder.json5",
 	"publish": null,
@@ -25,6 +25,14 @@
 		{
 			"from": "licenses",
 			"to": "licenses"
+		},
+		{
+			"from": "scripts/zenvue-agent.mjs",
+			"to": "agent/zenvue-agent.mjs"
+		},
+		{
+			"from": "docs/agent-recording.md",
+			"to": "agent/README.md"
 		}
 	]
 }

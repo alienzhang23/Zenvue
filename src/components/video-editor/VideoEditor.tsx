@@ -278,6 +278,7 @@ export default function VideoEditor() {
 		videoPath,
 		videoSourcePath,
 		currentSourcePath,
+		currentProjectPath: project.currentProjectPath,
 		duration,
 		currentTime,
 		isPlaying,

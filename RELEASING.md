@@ -12,7 +12,7 @@ This repository has its own identity and does not publish to Recordly's releases
 
 ## Windows source build
 
-Run npm ci, npm run build:platform-native-helpers, npm run typecheck, npm test and npm run package:local. The package is written to release/zenvue/win-unpacked. Keep the complete folder together.
+Run npm ci, npm run build:platform-native-helpers, npm run typecheck, npm test and npm run package:local. The package is written to the versioned release directory configured in enhanced-builder.json. Keep the complete win-unpacked folder together.
 
 The npm install hook prepares native modules and helpers. If diagnosing an installation failure, npm ci --ignore-scripts installs source dependencies without running those steps; explicitly run npm run rebuild:native and npm run build:platform-native-helpers afterward. Ignoring install scripts alone does not produce a runnable native recording build.
 
@@ -45,7 +45,7 @@ The `macos-build.yml` workflow runs the same source build on GitHub-hosted macOS
 
 ## Release artifacts
 
-GitHub Releases now distribute a Windows x64 ZIP bundle, a source ZIP for the exact version tag, and SHA256SUMS.txt. Include README.md, LICENSE, LICENSE.md, NOTICE.md and THIRD_PARTY_NOTICES.md alongside the executable. The default README is Chinese; README.en.md is the English reference. Models are not included.
+GitHub Releases distribute a Windows x64 ZIP bundle, a source ZIP for the exact version tag, and SHA256SUMS.txt. Include README.md, LICENSE, LICENSE.md, NOTICE.md and THIRD_PARTY_NOTICES.md alongside the executable. The default README is Chinese and README.en.md is the English reference. The MediaPipe webcam model is bundled. Whisper caption models are downloaded separately.
 
 Update package.json, the root package entries in package-lock.json, and enhanced-builder.json together when changing a version. Build and check the package, commit the corresponding sources, push the version tag, upload artifacts to a draft release, and publish only after verifying all uploads. Do not change repository visibility as part of a release.
 

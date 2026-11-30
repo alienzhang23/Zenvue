@@ -13,6 +13,7 @@ import {
 } from "react";
 import { getAssetPath, getRenderableAssetUrl, getRenderableVideoUrl } from "@/lib/assetPath";
 import { getWebcamShadowFilter } from "@/lib/exporter/shadowProfile";
+import { useScopedT } from "@/contexts/I18nContext";
 import { getSquircleSvgPath } from "@/lib/geometry/squircle";
 import {
 	clampMediaTimeToDuration,
@@ -33,6 +34,7 @@ import { type AspectRatio, formatAspectRatioForCSS } from "@/utils/aspectRatioUt
 import { AnnotationOverlay } from "./AnnotationOverlay";
 import { type CaptionEditTarget, normalizeCaptionEditText } from "./captionEditing";
 import { buildActiveCaptionLayout } from "./captionLayout";
+import { useWebcamBackgroundPreview } from "./hooks/useWebcamBackgroundPreview";
 import {
 	CAPTION_FONT_WEIGHT,
 	CAPTION_LINE_HEIGHT,
@@ -413,6 +415,7 @@ const VideoPlayback = forwardRef<VideoPlaybackRef, VideoPlaybackProps>(
 		const overlayRef = useRef<HTMLDivElement | null>(null);
 		const focusIndicatorRef = useRef<HTMLDivElement | null>(null);
 		const webcamVideoRef = useRef<HTMLVideoElement | null>(null);
+		const webcamBackgroundCanvasRef = useRef<HTMLCanvasElement | null>(null);
 		const webcamBubbleRef = useRef<HTMLDivElement | null>(null);
 		const webcamBubbleInnerRef = useRef<HTMLDivElement | null>(null);
 		const [webcamVideoDimensions, setWebcamVideoDimensions] = useState<{
@@ -792,10 +795,20 @@ const VideoPlayback = forwardRef<VideoPlaybackRef, VideoPlaybackProps>(
 		const webcamPositionY = webcam?.positionY ?? 1;
 		const webcamCorner = webcam?.corner ?? "bottom-right";
 		const webcamRoundness = webcam?.roundness ?? DEFAULT_WEBCAM_ROUNDNESS;
-		const webcamShadow = webcam?.shadow ?? DEFAULT_WEBCAM_SHADOW;
+		const webcamShadow =
+			webcam?.background?.mode === "transparent" ? 0 : (webcam?.shadow ?? DEFAULT_WEBCAM_SHADOW);
 		const webcamTimeOffsetMs = webcam?.timeOffsetMs;
 		const webcamCropRegion = webcam?.cropRegion;
 		const webcamMirror = webcam?.mirror ?? false;
+		const tSettings = useScopedT("settings");
+		const webcamBackground = useWebcamBackgroundPreview(
+			webcamVideoRef,
+			webcamBackgroundCanvasRef,
+			webcam?.background,
+			webcamVideoPath,
+			webcamEnabled,
+			webcamMirror,
+		);
 		const webcamHeight = getCropMatchedWebcamHeightPercent(
 			webcamWidth,
 			rawWebcamHeight,
@@ -2525,8 +2538,10 @@ const VideoPlayback = forwardRef<VideoPlaybackRef, VideoPlaybackProps>(
 										>
 											<video
 												ref={webcamVideoRef}
+												crossOrigin="anonymous"
 												src={webcamVideoPath}
 												className="pointer-events-none absolute inset-0 block h-full w-full object-fill"
+												style={{ opacity: webcamBackground.active ? 0 : 1 }}
 												muted
 												playsInline
 												preload="auto"
@@ -2536,9 +2551,23 @@ const VideoPlayback = forwardRef<VideoPlaybackRef, VideoPlaybackProps>(
 												onCanPlay={handleWebcamMediaReady}
 												onSeeked={handleWebcamMediaReady}
 											/>
+											{webcamBackground.active && (
+												<canvas
+													ref={webcamBackgroundCanvasRef}
+													className="pointer-events-none absolute inset-0 h-full w-full"
+													aria-hidden="true"
+												/>
+											)}
 										</div>
 									</div>
 								</div>
+								{webcamBackground.active && webcamBackground.status !== "ready" && (
+									<div role="status" className="absolute inset-x-2 top-1/2 -translate-y-1/2 rounded bg-black/75 p-2 text-center text-xs text-white">
+										{webcamBackground.status === "error"
+											? tSettings("effects.webcamBackgroundError", "人像抠图加载失败")
+											: tSettings("effects.webcamBackgroundLoading", "正在处理人像…")}
+									</div>
+								)}
 							</div>
 						) : null}
 						{!isGap && activeCaptionLayout && autoCaptionSettings ? (
@@ -2812,46 +2841,55 @@ const VideoPlayback = forwardRef<VideoPlaybackRef, VideoPlaybackProps>(
 										}
 									};
 
-									return sorted.map((annotation) => (
-										<AnnotationOverlay
-											key={annotation.id}
-											annotation={annotation}
-											isSelected={annotation.id === selectedAnnotationId}
-											containerWidth={
-												annotationRecordingRect.width ||
-												overlayRef.current?.clientWidth ||
-												800
-											}
-											containerHeight={
-												annotationRecordingRect.height ||
-												overlayRef.current?.clientHeight ||
-												600
-											}
-											recordingRect={{
-												x: annotationRecordingRect.x,
-												y: annotationRecordingRect.y,
-												width:
-													annotationRecordingRect.width ||
-													overlayRef.current?.clientWidth ||
-													800,
-												height:
-													annotationRecordingRect.height ||
-													overlayRef.current?.clientHeight ||
-													600,
-											}}
-											sceneTransform={{ scale: 1, x: 0, y: 0 }}
-											interactionScale={annotationSceneTransform.scale}
-											onPositionChange={(id, position) =>
-												onAnnotationPositionChange?.(id, position)
-											}
-											onSizeChange={(id, size) =>
-												onAnnotationSizeChange?.(id, size)
-											}
-											onClick={handleAnnotationClick}
-											zIndex={annotation.zIndex}
-											isSelectedBoost={annotation.id === selectedAnnotationId}
-										/>
-									));
+									return sorted.map((annotation) => {
+										const isShortcut = annotation.type === "shortcut";
+										const viewportWidth = overlayRef.current?.clientWidth || 800;
+										const viewportHeight = overlayRef.current?.clientHeight || 600;
+										const recordingRect = isShortcut
+											? { x: 0, y: 0, width: viewportWidth, height: viewportHeight }
+											: {
+													x: annotationRecordingRect.x,
+													y: annotationRecordingRect.y,
+													width: annotationRecordingRect.width || viewportWidth,
+													height: annotationRecordingRect.height || viewportHeight,
+												};
+										const { scale, x, y } = annotationSceneTransform;
+										const isSelected = annotation.id === selectedAnnotationId;
+										const overlay = (
+											<AnnotationOverlay
+												key={annotation.id}
+												annotation={annotation}
+												timeMs={timeMs}
+												isSelected={isSelected}
+												containerWidth={recordingRect.width}
+												containerHeight={recordingRect.height}
+												recordingRect={recordingRect}
+												sceneTransform={{ scale: 1, x: 0, y: 0 }}
+												interactionScale={isShortcut ? 1 : scale}
+												onPositionChange={(id, position) =>
+													onAnnotationPositionChange?.(id, position)
+												}
+												onSizeChange={(id, size) => onAnnotationSizeChange?.(id, size)}
+												onClick={handleAnnotationClick}
+												zIndex={annotation.zIndex}
+												isSelectedBoost={isSelected}
+											/>
+										);
+										if (!isShortcut) return overlay;
+										return (
+											<div
+												key={annotation.id}
+												className="pointer-events-none absolute inset-0"
+												style={{
+													transform: `matrix(${1 / scale}, 0, 0, ${1 / scale}, ${-x / scale}, ${-y / scale})`,
+													transformOrigin: "top left",
+													zIndex: annotation.zIndex + (isSelected ? 1000 : 0),
+												}}
+											>
+												{overlay}
+											</div>
+										);
+									});
 								})()}
 							</div>
 						</div>

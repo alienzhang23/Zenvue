@@ -1,4 +1,5 @@
 import { Application, Container, Graphics, Rectangle, Sprite, Texture } from "pixi.js";
+import type { WebcamBackgroundRenderer } from "@/lib/webcam/backgroundRenderer";
 import { MotionBlurFilter } from "pixi-filters/motion-blur";
 import { ZoomBlurFilter } from "pixi-filters/zoom-blur";
 import type {
@@ -260,6 +261,7 @@ export class FrameRenderer {
 	private webcamForwardFrameSource: ForwardFrameSource | null = null;
 	private webcamDecodedFrame: VideoFrame | null = null;
 	private webcamVideoElement: HTMLVideoElement | null = null;
+	private webcamBackgroundRenderer: WebcamBackgroundRenderer | null = null;
 	private webcamSeekPromise: Promise<void> | null = null;
 	private webcamFrameCacheCanvas: HTMLCanvasElement | null = null;
 	private webcamFrameCacheCtx: CanvasRenderingContext2D | null = null;
@@ -431,6 +433,14 @@ export class FrameRenderer {
 		// Setup background (render separately, not in PixiJS)
 		await this.setupBackground();
 		await this.setupWebcamSource();
+		const webcam = this.config.webcam;
+		if (webcam?.enabled && webcam.background && webcam.background.mode !== "original" && this.config.webcamUrl) {
+			const { createWebcamBackgroundRenderer } = await import("@/lib/webcam/backgroundRenderer");
+			this.webcamBackgroundRenderer = await createWebcamBackgroundRenderer(
+				webcam.background,
+				webcam.mirror,
+			);
+		}
 
 		if ((this.config.zoomMotionBlur ?? 0) > 0) {
 			this.zoomBlurFilter = new ZoomBlurFilter({ strength: 0, maxKernelSize: 13 });
@@ -1170,6 +1180,7 @@ export class FrameRenderer {
 		this.cleanupWebcamSource = webcamSource.revoke;
 
 		const video = document.createElement("video");
+		video.crossOrigin = "anonymous";
 		video.src = webcamSource.src;
 		video.muted = true;
 		video.preload = "auto";
@@ -1819,7 +1830,12 @@ export class FrameRenderer {
 				this.webcamFrameCacheCanvas!.height,
 			);
 			this.webcamFrameCacheCtx?.drawImage(
-				webcamDecodedFrame ?? webcamVideo!,
+				this.webcamBackgroundRenderer?.render(
+					webcamDecodedFrame ?? webcamVideo!,
+					liveFrameWidth,
+					liveFrameHeight,
+					webcamDecodedFrame?.timestamp ?? (webcamVideo ? webcamVideo.currentTime * 1_000_000 : undefined),
+				) ?? webcamDecodedFrame ?? webcamVideo!,
 				0,
 				0,
 				this.webcamFrameCacheCanvas!.width,
@@ -1829,7 +1845,7 @@ export class FrameRenderer {
 
 		const webcamFrameSource =
 			this.webcamFrameCacheCanvas ??
-			(hasLiveWebcamFrame ? (webcamDecodedFrame ?? webcamVideo) : null);
+			(hasLiveWebcamFrame && !this.webcamBackgroundRenderer ? (webcamDecodedFrame ?? webcamVideo) : null);
 		if (!webcamFrameSource) {
 			return;
 		}
@@ -1940,7 +1956,7 @@ export class FrameRenderer {
 		}
 		bubbleCtx.restore();
 
-		if ((webcam.shadow ?? 0) > 0) {
+		if (webcam.background?.mode !== "transparent" && (webcam.shadow ?? 0) > 0) {
 			const shadowSize = Math.min(dimensions.width, dimensions.height);
 			ctx.save();
 			ctx.filter = getWebcamShadowFilter(shadowSize, webcam.shadow);
@@ -1969,6 +1985,7 @@ export class FrameRenderer {
 	}
 
 	destroy(): void {
+		this.webcamBackgroundRenderer = null;
 		if (this.videoSprite) {
 			const videoTexture = this.videoSprite.texture;
 			this.videoSprite.destroy({ texture: false, textureSource: false });

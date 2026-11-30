@@ -1,4 +1,5 @@
 import fs from "node:fs/promises";
+import { isRecordedShortcut } from "../../../src/components/video-editor/recordedShortcuts";
 import {
 	CURSOR_SAMPLE_INTERVAL_MS,
 	CURSOR_TELEMETRY_VERSION,
@@ -65,6 +66,7 @@ export function normalizeCursorTelemetrySamples(rawSamples: unknown): CursorTele
 								cy: clamp(point.typingFocus.cy, 0, 1),
 							}
 						: undefined,
+				...(isRecordedShortcut(point.shortcut) ? { shortcut: point.shortcut } : {}),
 				interactionType:
 					point.interactionType === "click" ||
 					point.interactionType === "double-click" ||
@@ -313,6 +315,7 @@ export function pushCursorSample(
 	interactionType: CursorInteractionType = "move",
 	cursorType?: CursorVisualType,
 	typingFocus?: { cx: number; cy: number },
+	shortcut?: string,
 ) {
 	activeCursorSamples.push({
 		timeMs: Math.max(0, timeMs),
@@ -321,6 +324,7 @@ export function pushCursorSample(
 		interactionType,
 		cursorType: cursorType ?? currentCursorVisualType,
 		typingFocus,
+		...(shortcut ? { shortcut } : {}),
 	} as CursorTelemetryPoint);
 
 	if (activeCursorSamples.length > MAX_CURSOR_SAMPLES) {

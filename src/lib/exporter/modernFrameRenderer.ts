@@ -1,7 +1,9 @@
 import { Application, BlurFilter, Container, Graphics, Rectangle, Sprite, Texture } from "pixi.js";
+import type { WebcamBackgroundRenderer } from "@/lib/webcam/backgroundRenderer";
 import { MotionBlurFilter } from "pixi-filters/motion-blur";
 import { ZoomBlurFilter } from "pixi-filters/zoom-blur";
 import { buildActiveCaptionLayout } from "@/components/video-editor/captionLayout";
+import { isAnnotationActiveAtTime } from "@/components/video-editor/videoPlayback/annotationVisibility";
 import {
 	CAPTION_FONT_WEIGHT,
 	CAPTION_LINE_HEIGHT,
@@ -403,6 +405,7 @@ export class FrameRenderer {
 	private webcamForwardFrameSource: ForwardFrameSource | null = null;
 	private webcamDecodedFrame: VideoFrame | null = null;
 	private webcamVideoElement: HTMLVideoElement | null = null;
+	private webcamBackgroundRenderer: WebcamBackgroundRenderer | null = null;
 	private webcamSeekPromise: Promise<void> | null = null;
 	private webcamFrameCacheCanvas: HTMLCanvasElement | null = null;
 	private webcamFrameCacheCtx: CanvasRenderingContext2D | null = null;
@@ -589,6 +592,14 @@ export class FrameRenderer {
 
 		await this.setupBackground();
 		await this.setupWebcamSource();
+		const webcam = this.config.webcam;
+		if (webcam?.enabled && webcam.background && webcam.background.mode !== "original" && this.config.webcamUrl) {
+			const { createWebcamBackgroundRenderer } = await import("@/lib/webcam/backgroundRenderer");
+			this.webcamBackgroundRenderer = await createWebcamBackgroundRenderer(
+				webcam.background,
+				webcam.mirror,
+			);
+		}
 
 		this.annotationScaleFactor = this.calculateAnnotationScaleFactor();
 		this.annotationAssets = await preloadAnnotationAssets(this.config.annotationRegions ?? []);
@@ -1420,12 +1431,11 @@ export class FrameRenderer {
 		return (this.config.width / previewWidth + this.config.height / previewHeight) / 2;
 	}
 
-	private hasActiveBlurAnnotations(timeMs: number): boolean {
+	private hasActiveCompositeAnnotations(timeMs: number): boolean {
 		return (this.config.annotationRegions ?? []).some(
 			(annotation) =>
-				annotation.type === "blur" &&
-				timeMs >= annotation.startMs &&
-				timeMs <= annotation.endMs,
+				(annotation.type === "blur" || annotation.type === "spotlight" || annotation.type === "shortcut") &&
+				isAnnotationActiveAtTime(annotation, timeMs),
 		);
 	}
 
@@ -1478,7 +1488,7 @@ export class FrameRenderer {
 		context.restore();
 	}
 
-	private async composeBlurAnnotationFrame(timeMs: number): Promise<void> {
+	private async composeAnnotationFrame(timeMs: number): Promise<void> {
 		if (!this.app) {
 			this.outputCanvasOverride = null;
 			return;
@@ -1568,9 +1578,7 @@ export class FrameRenderer {
 
 	private updateAnnotationLayer(currentTimeMs: number): void {
 		for (const entry of this.annotationSprites) {
-			entry.sprite.visible =
-				currentTimeMs >= entry.annotation.startMs &&
-				currentTimeMs <= entry.annotation.endMs;
+			entry.sprite.visible = isAnnotationActiveAtTime(entry.annotation, currentTimeMs);
 		}
 	}
 
@@ -2206,6 +2214,7 @@ export class FrameRenderer {
 		this.cleanupWebcamSource = webcamSource.revoke;
 
 		const video = document.createElement("video");
+		video.crossOrigin = "anonymous";
 		video.src = webcamSource.src;
 		video.muted = true;
 		video.preload = "auto";
@@ -2428,13 +2437,20 @@ export class FrameRenderer {
 		canUseLiveSource: boolean,
 	): WebcamRenderSource | null {
 		if (canUseLiveSource && liveSource && liveSourceWidth > 0 && liveSourceHeight > 0) {
+			const processedSource = this.webcamBackgroundRenderer?.render(
+				liveSource,
+				liveSourceWidth,
+				liveSourceHeight,
+				this.webcamDecodedFrame?.timestamp ??
+					(this.webcamVideoElement ? this.webcamVideoElement.currentTime * 1_000_000 : undefined),
+			);
 			const usesDefaultCropRegion = isWebcamCropRegionDefault(this.config.webcam?.cropRegion);
 			const needsCacheBackedSource =
 				!usesDefaultCropRegion ||
 				(typeof HTMLVideoElement !== "undefined" && liveSource instanceof HTMLVideoElement);
 
 			if (needsCacheBackedSource) {
-				this.refreshWebcamFrameCache(liveSource, liveSourceWidth, liveSourceHeight);
+				this.refreshWebcamFrameCache(processedSource ?? liveSource, liveSourceWidth, liveSourceHeight);
 				const cachedSource = this.getCachedWebcamRenderSource();
 				if (cachedSource) {
 					this.setWebcamRenderMode("live");
@@ -2444,7 +2460,7 @@ export class FrameRenderer {
 
 			this.setWebcamRenderMode("live");
 			return {
-				source: liveSource,
+				source: processedSource ?? liveSource,
 				width: liveSourceWidth,
 				height: liveSourceHeight,
 				mode: "live",
@@ -2829,7 +2845,8 @@ export class FrameRenderer {
 			dimensions.width,
 			dimensions.height,
 		);
-		const shadowStrength = getWebcamShadowStrength(webcam.shadow ?? 0);
+		const shadowStrength =
+			webcam.background?.mode === "transparent" ? 0 : getWebcamShadowStrength(webcam.shadow ?? 0);
 
 		this.webcamRootContainer.visible = true;
 
@@ -2964,7 +2981,7 @@ export class FrameRenderer {
 	}
 
 	private async renderOutput(timeMs: number): Promise<void> {
-		if (this.hasActiveBlurAnnotations(timeMs)) {
+		if (this.hasActiveCompositeAnnotations(timeMs)) {
 			const annotationContainerVisible = this.annotationContainer?.visible ?? true;
 			const captionContainerVisible = this.captionContainer?.visible ?? true;
 
@@ -2984,7 +3001,7 @@ export class FrameRenderer {
 				this.captionContainer.visible = captionContainerVisible;
 			}
 
-			await this.composeBlurAnnotationFrame(timeMs);
+			await this.composeAnnotationFrame(timeMs);
 			return;
 		}
 
@@ -3219,6 +3236,7 @@ export class FrameRenderer {
 	}
 
 	destroy(): void {
+		this.webcamBackgroundRenderer = null;
 		const texturesToDestroy = new Set<Texture>();
 		for (const sprite of [
 			this.videoSprite,

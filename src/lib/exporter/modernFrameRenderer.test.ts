@@ -217,8 +217,8 @@ it("bypasses blur annotation compositing during gaps and clears stale composite 
 		cameraContainer: camera,
 		webcamRootContainer: webcam,
 		captionContainer: captions,
-		hasActiveBlurAnnotations: () => true,
-		composeBlurAnnotationFrame: compose,
+		hasActiveCompositeAnnotations: () => true,
+		composeAnnotationFrame: compose,
 		outputCanvasOverride: createMockCanvas(),
 	});
 	await renderer.renderFrame(null, 0, 0, 33333, 1500000);
@@ -341,7 +341,7 @@ describe("ModernFrameRenderer blur export path", () => {
 		renderer.annotationScaleFactor = 1;
 		renderer.annotationAssets = { imageCache: new Map() };
 
-		await renderer.composeBlurAnnotationFrame(500);
+		await renderer.composeAnnotationFrame(500);
 
 		expect(renderAnnotations).toHaveBeenCalledTimes(1);
 		expect(renderer.getCanvas()).not.toBe(sourceCanvas);

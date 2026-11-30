@@ -1,0 +1,4 @@
+interface:
+  display_name: "Zenvue 智能体录屏"
+  short_description: "连接本地 Zenvue，控制真实录屏、步骤标记并保存可编辑工程"
+  default_prompt: "使用 $zenvue-recorder 连接本机 Zenvue，为我录制演示并交付视频和可编辑工程。"

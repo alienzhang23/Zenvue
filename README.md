@@ -19,6 +19,7 @@ Zenvue 是一款本地桌面录屏与视频编辑软件，适合制作软件教�
 | 自动缩放与聚焦 | 围绕鼠标操作和输入过程生成缩放效果，也可在时间线上调整缩放区域与时机。 |
 | 光标展示 | 调整光标大小、样式和运动效果，让观众更容易跟上操作。 |
 | 声音与摄像头 | 按需录制麦克风、系统声音和摄像头画面；具体支持情况取决于系统与设备。 |
+| 摄像头人像背景 | 在编辑器中用本地模型去除、模糊或替换摄像头背景，保留可恢复的摄像头原片。 |
 | 时间线编辑 | 裁剪与调整视频片段，设置缩放、标注、音频及摄像头画面。 |
 | 演示画面美化 | 设置背景、画面比例、边距、圆角和阴影，整理成适合分享的演示画面。 |
 | 本地字幕 | 使用本地 Whisper 生成字幕，并编辑字幕内容。使用前需要准备识别运行时和模型，首次下载模型需要联网。 |
@@ -82,7 +83,7 @@ npm run build:platform-native-helpers
 npm run package:local
 ```
 
-`package:local` 默认生成 `release/zenvue/win-unpacked`。全新环境需要先准备原生辅助程序；可选的 NVIDIA CUDA 组件还需要相应工具链与 SDK。完整步骤及依赖说明见 [RELEASING.md](RELEASING.md)。
+`package:local` 生成 `release/zenvue-1.5.6/win-unpacked`。全新环境需要先准备原生辅助程序；可选的 NVIDIA CUDA 组件还需要相应工具链与 SDK。完整步骤及依赖说明见 [RELEASING.md](RELEASING.md)。
 
 账户服务属于可选部署能力，默认不启用。需要接入时，须显式启用 `VITE_ZENVUE_ACCOUNTS_ENABLED=1` 并配置自己的 Supabase、回调及分享服务。
 

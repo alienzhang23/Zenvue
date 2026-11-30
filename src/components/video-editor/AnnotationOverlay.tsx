@@ -3,6 +3,7 @@ import { Rnd } from "react-rnd";
 import { cn } from "@/lib/utils";
 import { getArrowComponent } from "./ArrowSvgs";
 import { type AnnotationRegion, BASE_PREVIEW_WIDTH, BLUR_ANNOTATION_STRENGTH } from "./types";
+import { getSpotlightOpacity } from "./videoPlayback/annotationVisibility";
 
 type Rect = {
 	x: number;
@@ -19,6 +20,7 @@ type SceneTransform = {
 
 interface AnnotationOverlayProps {
 	annotation: AnnotationRegion;
+	timeMs: number;
 	isSelected: boolean;
 	containerWidth: number;
 	containerHeight: number;
@@ -43,6 +45,7 @@ function positivePercent(value: number) {
 /** Render an annotation in preview space with editor drag and resize controls. */
 export function AnnotationOverlay({
 	annotation,
+	timeMs,
 	isSelected,
 	containerWidth,
 	containerHeight,
@@ -110,6 +113,7 @@ export function AnnotationOverlay({
 	const renderContent = () => {
 		switch (annotation.type) {
 			case "text":
+			case "shortcut":
 				return (
 					<div
 						className="w-full h-full flex items-center overflow-hidden"
@@ -200,6 +204,14 @@ export function AnnotationOverlay({
 					/>
 				);
 			}
+
+			case "spotlight":
+				return (
+					<div
+						className="pointer-events-none h-full w-full"
+						style={{ boxShadow: `0 0 0 100vmax rgba(0, 0, 0, ${getSpotlightOpacity(annotation, timeMs)})` }}
+					/>
+				);
 
 			default:
 				return null;

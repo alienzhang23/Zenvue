@@ -1,5 +1,5 @@
 import type { Dispatch, MutableRefObject, RefObject, SetStateAction } from "react";
-import { useCallback } from "react";
+import { useCallback, useEffect, useRef } from "react";
 import { toast } from "@/components/ui/toast";
 import type { useI18n } from "@/contexts/I18nContext";
 import type { useShortcuts } from "@/contexts/ShortcutsContext";
@@ -9,6 +9,7 @@ import type { useTimelineState } from "../state/useTimelineState";
 import type { TimelineEditorHandle } from "../timeline/TimelineEditor";
 import type { EditorEffectSection } from "../types";
 import type { VideoPlaybackRef } from "../VideoPlayback";
+import { buildShortcutAnnotations } from "../recordedShortcuts";
 import { getErrorMessage, summarizeErrorMessage } from "../videoEditorUtils";
 import { useAnnotationRegionCommands } from "./useAnnotationRegionCommands";
 import { useAudioRegionCommands } from "./useAudioRegionCommands";
@@ -31,6 +32,7 @@ type Input = {
 	videoPath: string | null;
 	videoSourcePath: string | null;
 	currentSourcePath: string | null;
+	currentProjectPath: string | null;
 	duration: number;
 	currentTime: number;
 	isPlaying: boolean;
@@ -70,10 +72,45 @@ export function useTimelineEditingController(input: Input) {
 		videoSourcePath: input.videoSourcePath,
 		duration: input.duration,
 		loopCursor: input.appearance.loopCursor,
+		loadRawShortcuts: !input.currentProjectPath,
 		timeline,
 		pendingFreshRecordingAutoZoomPathRef: input.pendingFreshRecordingAutoZoomPathRef,
 		autoSuggestedVideoPathRef: input.autoSuggestedVideoPathRef,
 	});
+	const shortcutSourceRef = useRef<string | null>(null);
+	const { cursorTelemetry, cursorTelemetrySourcePath, setAnnotationRegions } = timeline;
+	const { currentProjectPath, duration, isPreviewReady, loading, videoSourcePath } = input;
+	useEffect(() => {
+		if (
+			currentProjectPath ||
+			loading ||
+			!isPreviewReady ||
+			duration <= 0 ||
+			!videoSourcePath ||
+			cursorTelemetrySourcePath !== videoSourcePath ||
+			shortcutSourceRef.current === videoSourcePath
+		) return;
+		const shortcuts = buildShortcutAnnotations(cursorTelemetry, Math.round(duration * 1000));
+		if (!shortcuts.length) return;
+		shortcutSourceRef.current = videoSourcePath;
+		setAnnotationRegions((current) => {
+			if (current.some((region) => region.type === "shortcut")) return current;
+			const trackIndex = current.reduce(
+				(next, region) => Math.max(next, (region.trackIndex ?? 0) + 1),
+				0,
+			);
+			return [...current, ...shortcuts.map((region) => ({ ...region, trackIndex }))];
+		});
+	}, [
+		currentProjectPath,
+		cursorTelemetry,
+		cursorTelemetrySourcePath,
+		duration,
+		isPreviewReady,
+		loading,
+		setAnnotationRegions,
+		videoSourcePath,
+	]);
 	const projection = useTimelineProjection({
 		timeline,
 		duration: input.duration,
