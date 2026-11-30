@@ -2,6 +2,11 @@ name: Build macOS packages
 
 on:
   workflow_dispatch:
+    inputs:
+      source_ref:
+        description: Source tag or commit to package
+        required: false
+        type: string
   pull_request:
     paths:
       - ".github/workflows/macos-build.yml"
@@ -21,13 +26,15 @@ permissions:
 jobs:
   macos:
     name: Build macOS DMG and ZIP
-    runs-on: macos-14
+    runs-on: macos-15
     timeout-minutes: 45
     env:
       WHISPER_RUNTIME_ARCHS: all
     steps:
       - name: Check out source
         uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.source_ref || github.sha }}
 
       - name: Set up Node.js
         uses: actions/setup-node@v4
