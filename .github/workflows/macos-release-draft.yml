@@ -1,27 +1,27 @@
-name: Attach macOS packages to release draft
+name: Attach verified macOS packages to Zenvue 1.5.6
 
 on:
   workflow_dispatch:
     inputs:
       build_run_id:
-        description: Successful manual macOS build run ID
+        description: Verified v1.5.6 macOS build run
         required: true
       release_id:
-        description: Existing unpublished release draft ID
+        description: Published v1.5.6 release ID
         required: true
 
 permissions:
-  contents: read
+  actions: read
+  contents: write
+
+concurrency: publish-zenvue-1.5.6-macos
 
 jobs:
   attach:
     runs-on: ubuntu-latest
     timeout-minutes: 20
-    permissions:
-      actions: read
-      contents: write
     steps:
-      - name: Validate build and draft
+      - name: Check release and verified build provenance
         uses: actions/github-script@v7
         env:
           BUILD_RUN_ID: ${{ inputs.build_run_id }}
@@ -29,61 +29,94 @@ jobs:
         with:
           script: |
             const repo = context.repo;
-            const run = (await github.rest.actions.getWorkflowRun({ ...repo, run_id: Number(process.env.BUILD_RUN_ID) })).data;
-            const release = (await github.rest.repos.getRelease({ ...repo, release_id: Number(process.env.RELEASE_ID) })).data;
-            if (run.conclusion !== 'success' || run.event !== 'workflow_dispatch' || run.head_branch !== 'main' ||
-                run.head_repository.full_name !== `${repo.owner}/${repo.repo}` || run.path !== '.github/workflows/macos-build.yml') {
-              throw new Error('Only successful manual main-branch macOS builds can be attached');
+            const source = '1727f5ed73937490abd8cb8f60878f705d6e1983';
+            if (process.env.BUILD_RUN_ID !== '46444999282' || process.env.RELEASE_ID !== '463510916') {
+              throw new Error('Select the verified v1.5.6 build and release');
             }
-            if (!release.draft || release.target_commitish !== run.head_sha) {
-              throw new Error('Release must be an unpublished draft pinned to the build commit');
+            const [{ data: run }, { data: release }, { data: ref }, { data: archive }] = await Promise.all([
+              github.rest.actions.getWorkflowRun({ ...repo, run_id: Number(process.env.BUILD_RUN_ID) }),
+              github.rest.repos.getRelease({ ...repo, release_id: Number(process.env.RELEASE_ID) }),
+              github.rest.git.getRef({ ...repo, ref: 'tags/v1.5.6' }),
+              github.rest.actions.getArtifact({ ...repo, artifact_id: 15391483849 }),
+            ]);
+            const tag = (await github.rest.git.getTag({ ...repo, tag_sha: ref.object.sha })).data;
+            if (tag.object.sha !== source || release.tag_name !== 'v1.5.6' || release.draft || release.prerelease || release.immutable) {
+              throw new Error('The public v1.5.6 target does not match the verified source');
+            }
+            if (run.conclusion !== 'success' || run.event !== 'workflow_dispatch' ||
+                run.head_sha !== '55d869eed9f9f3962d0cb343a7c90f4fe987e174' ||
+                run.head_repository.full_name !== `${repo.owner}/${repo.repo}` ||
+                run.path !== '.github/workflows/macos-build.yml' || archive.expired ||
+                archive.workflow_run.id !== run.id || archive.name !== 'zenvue-macos-packages' ||
+                archive.digest !== 'sha256:9dfc16a8d489b855e1c39ac6738e52c894611b3a678fb8b64f2acfe69adf3b7a') {
+              throw new Error('The macOS build or its archive does not match the verified run');
             }
 
-      - name: Download validated build artifacts
+      - name: Download the verified build
         uses: actions/download-artifact@v4
         with:
-          name: zenvue-macos-packages
+          artifact-ids: 15391483849
+          merge-multiple: true
           path: packages
           run-id: ${{ inputs.build_run_id }}
           github-token: ${{ github.token }}
 
-      - name: Verify downloaded packages
+      - name: Verify and name both Mac installers
+        shell: bash
         run: |
-          cd packages
+          mkdir -p upload
           for arch in arm64 x64; do
-            test -s "Zenvue-${arch}.dmg"
-            test -s "Zenvue-${arch}.zip"
+            file="Zenvue-$arch.dmg"
+            (cd packages && awk -v file="$file" '$2 == file {print; count++} END {if (count != 1) exit 1}' SHA256SUMS.txt | sha256sum --strict --check)
+            mv "packages/$file" "upload/Zenvue-1.5.6-macos-$arch.dmg"
           done
-          sha256sum --ignore-missing --check SHA256SUMS.txt
+          (cd upload && sha256sum ./*.dmg | sed 's/  \.\//  /' > SHA256SUMS-macos.txt)
 
-      - name: Attach packages and complete checksum manifest
+      - name: Attach M-series and Intel downloads
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RELEASE_ID: ${{ inputs.release_id }}
+        run: |
+          for path in upload/*; do
+            name="${path##*/}"
+            expected="sha256:$(sha256sum "$path" | cut -d' ' -f1)"
+            current="$(gh api "repos/$GH_REPO/releases/$RELEASE_ID/assets" --jq ".[] | select(.name == \"$name\") | .digest")"
+            if [[ -z "$current" ]]; then
+              gh release upload v1.5.6 "$path"
+            elif [[ "$current" != "$expected" ]]; then
+              echo "Existing attachment does not match: $name" >&2
+              exit 1
+            fi
+            current="$(gh api "repos/$GH_REPO/releases/$RELEASE_ID/assets" --jq ".[] | select(.name == \"$name\" and .state == \"uploaded\") | .digest")"
+            test "$current" = "$expected"
+          done
+
+      - name: Add Mac download notes
         uses: actions/github-script@v7
         env:
           RELEASE_ID: ${{ inputs.release_id }}
         with:
           script: |
-            const fs = require('fs');
             const repo = context.repo;
             const release_id = Number(process.env.RELEASE_ID);
             const release = (await github.rest.repos.getRelease({ ...repo, release_id })).data;
-            if (!release.draft) throw new Error('Refusing to modify a published release');
-            const names = ['Zenvue-arm64.dmg', 'Zenvue-arm64.zip', 'Zenvue-x64.dmg', 'Zenvue-x64.zip'];
-            const existing = await github.paginate(github.rest.repos.listReleaseAssets, { ...repo, release_id });
-            for (const name of names) {
-              if (existing.some(asset => asset.name === name)) throw new Error(`Asset already exists: ${name}`);
+            if (release.tag_name !== 'v1.5.6' || release.draft) throw new Error('Unexpected release');
+            const heading = '## macOS 下载';
+            const lines = [
+              heading,
+              '',
+              '- Apple Silicon（M 系列）：`Zenvue-1.5.6-macos-arm64.dmg`。',
+              '- Intel Mac：`Zenvue-1.5.6-macos-x64.dmg`。',
+              '- 打开 DMG，将 Zenvue.app 拖到「应用程序」。要求 macOS 14 或更新版本。Mac 包未使用 Apple Developer ID 签名，也未公证。',
+              '- `SHA256SUMS-macos.txt` 提供两个 Mac 包的校验值。对应源码与 Windows 包同为 `v1.5.6` 标签。',
+              '',
+              '[macOS 构建与完整性检查记录](https://github.com/alienzhang23/Zenvue/actions/runs/46444999282)',
+            ];
+            if (!release.body.includes(heading)) {
+              await github.rest.repos.updateRelease({
+                ...repo, release_id, body: release.body.trimEnd() + '\n\n' + lines.join('\n'), make_latest: 'true',
+              });
             }
-            for (const name of names) {
-              await github.rest.repos.uploadReleaseAsset({ ...repo, release_id, name,
-                data: fs.readFileSync(`packages/${name}`), headers: { 'content-type': 'application/octet-stream' } });
-            }
-            const assets = await github.paginate(github.rest.repos.listReleaseAssets, { ...repo, release_id });
-            const checksums = assets.filter(asset => asset.name !== 'SHA256SUMS.txt').sort((a, b) => a.name.localeCompare(b.name)).map(asset => {
-              if (!/^sha256:[a-f0-9]{64}$/.test(asset.digest ?? '')) throw new Error(`Missing SHA-256 digest: ${asset.name}`);
-              return `${asset.digest.slice(7)}  ${asset.name}`;
-            }).join('\n') + '\n';
-            for (const asset of assets.filter(asset => asset.name === 'SHA256SUMS.txt')) {
-              await github.rest.repos.deleteReleaseAsset({ ...repo, asset_id: asset.id });
-            }
-            await github.rest.repos.uploadReleaseAsset({ ...repo, release_id, name: 'SHA256SUMS.txt',
-              data: Buffer.from(checksums), headers: { 'content-type': 'text/plain' } });
-            await core.summary.addLink('Open unpublished release draft', release.html_url).addRaw('\n\nPackages attached; Mac acceptance is still required before publishing.').write();
+            await core.summary.addLink('Open Zenvue v1.5.6', release.html_url).write();
