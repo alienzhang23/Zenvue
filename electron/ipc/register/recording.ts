@@ -1929,7 +1929,7 @@ export function registerRecordingHandlers(
 			stopInteractionCapture();
 			stopWindowBoundsCapture();
 			stopNativeCursorMonitor();
-			showCursor();
+			void showCursor();
 			setLinuxCursorScreenPoint(null);
 			resetCursorCaptureClock();
 			snapshotCursorTelemetryForPersistence();

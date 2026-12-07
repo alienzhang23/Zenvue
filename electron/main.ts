@@ -877,7 +877,7 @@ app.on("will-quit", () => {
 		console.warn("Could not clear recording undo cache", error),
 	);
 	killWindowsCaptureProcess();
-	showCursor();
+	void showCursor();
 	cleanupNativeVideoExportSessions();
 	void cleanupAllExportStreams();
 });

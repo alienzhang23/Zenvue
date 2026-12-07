@@ -1,6 +1,7 @@
 import fs from "node:fs";
 import { createRequire } from "node:module";
 import path from "node:path";
+import { app, utilityProcess } from "electron";
 import {
 	hasLoggedInteractionHookFailure,
 	interactionCaptureCleanup,
@@ -14,10 +15,13 @@ import {
 } from "../state";
 import type {
 	CursorInteractionType,
+	HookEventListener,
 	HookMouseEvent,
 	UiohookLike,
 	UiohookModuleNamespace,
 } from "../types";
+import { getScreen, parseWindowId } from "../utils";
+import { identifyRecordedShortcut } from "./shortcutCapture";
 import {
 	getCursorCaptureElapsedMs,
 	getHookCursorScreenPoint,
@@ -25,10 +29,7 @@ import {
 	isCursorCapturePaused,
 	pushCursorSample,
 } from "./telemetry";
-
-import { getScreen, parseWindowId } from "../utils";
 import { TypingCapture } from "./typingCapture";
-import { identifyRecordedShortcut } from "./shortcutCapture";
 
 const typingCapture = new TypingCapture();
 const pressedShortcutKeys = new Set<number>();
@@ -299,6 +300,47 @@ export function getHookCursorDipPoint(event: HookMouseEvent) {
 	return process.platform === "win32" ? getScreen().screenToDipPoint(point) : point;
 }
 
+function startWindowsInteractionHook(
+	handlers: Record<"mousedown" | "mouseup" | "keydown" | "keyup", HookEventListener>,
+) {
+	const child = utilityProcess.fork(
+		path.join(app.getAppPath(), "electron", "ipc", "cursor", "windowsInteractionHook.cjs"),
+		[],
+		{ serviceName: "Zenvue input capture" },
+	);
+	let stopping = false;
+	const stop = () => {
+		if (stopping) return;
+		clearTimeout(startupTimeout);
+		stopping = true;
+		child.kill();
+	};
+	const startupTimeout = setTimeout(() => {
+		console.warn("[CursorTelemetry] Windows interaction capture did not start in time.");
+		stop();
+	}, 5000);
+	child.once("spawn", () => {
+		if (stopping) child.kill();
+	});
+	child.on(
+		"message",
+		(message: "ready" | { name: keyof typeof handlers; event: HookMouseEvent }) => {
+			if (stopping) return;
+			if (message === "ready") clearTimeout(startupTimeout);
+			else handlers[message.name](message.event);
+		},
+	);
+	child.once("exit", (code) => {
+		clearTimeout(startupTimeout);
+		if (!stopping) {
+			console.warn("[CursorTelemetry] Windows interaction capture exited:", code);
+		}
+	});
+	// Native hook shutdown can block. Terminate the dedicated process without
+	// waiting so the recording can finish even when the hook is unresponsive.
+	setInteractionCaptureCleanup(stop);
+}
+
 export async function startInteractionCapture() {
 	if (!isCursorCaptureActive) {
 		return;
@@ -315,7 +357,28 @@ export async function startInteractionCapture() {
 
 	stopInteractionCapture();
 
+	const onMouseDown = (event: HookMouseEvent) => {
+		recordCursorMouseDown(getHookMouseButton(event), getHookCursorDipPoint(event));
+	};
+	const onMouseUp = (event: HookMouseEvent) => {
+		recordCursorMouseUp(getHookCursorDipPoint(event));
+	};
+	const onKeyDown = (event: HookMouseEvent) => recordTypingKey(event);
+	const onKeyUp = (event: HookMouseEvent) => {
+		if (typeof event.keycode === "number") pressedShortcutKeys.delete(event.keycode);
+	};
+
 	try {
+		if (process.platform === "win32") {
+			startWindowsInteractionHook({
+				mousedown: onMouseDown,
+				mouseup: onMouseUp,
+				keydown: onKeyDown,
+				keyup: onKeyUp,
+			});
+			return;
+		}
+
 		const hook = loadUiohookModule();
 		console.log(
 			"[CursorTelemetry] hook loaded:",
@@ -334,14 +397,6 @@ export async function startInteractionCapture() {
 			return;
 		}
 
-		const onMouseDown = (event: HookMouseEvent) => {
-			recordCursorMouseDown(getHookMouseButton(event), getHookCursorDipPoint(event));
-		};
-
-		const onMouseUp = (event: HookMouseEvent) => {
-			recordCursorMouseUp(getHookCursorDipPoint(event));
-		};
-
 		const onMouseMove = (event: HookMouseEvent) => {
 			if (process.platform !== "linux" || !isCursorCaptureActive || isCursorCapturePaused()) {
 				return;
@@ -355,10 +410,6 @@ export async function startInteractionCapture() {
 			setLinuxCursorScreenPoint({ x: point.x, y: point.y, updatedAt: Date.now() });
 		};
 
-		const onKeyDown = (event: HookMouseEvent) => recordTypingKey(event);
-		const onKeyUp = (event: HookMouseEvent) => {
-			if (typeof event.keycode === "number") pressedShortcutKeys.delete(event.keycode);
-		};
 		hook.on("keydown", onKeyDown);
 		hook.on("keyup", onKeyUp);
 		hook.on("mousedown", onMouseDown);

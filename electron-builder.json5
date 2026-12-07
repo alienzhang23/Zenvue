@@ -23,6 +23,7 @@
     "dist",
     "!dist/wallpapers/**",
     "dist-electron",
+    "electron/ipc/cursor/windowsInteractionHook.cjs",
     "electron/native/bin",
     "!electron/native/bin/**/whisper-bench*",
     "!electron/native/bin/**/whisper-quantize*",

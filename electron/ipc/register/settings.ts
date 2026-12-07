@@ -102,12 +102,12 @@ export function registerSettingsHandlers() {
 	// Cursor hiding for the browser-capture fallback.
 	// The IPC promise resolves only after the cursor hide attempt completes.
 	// ---------------------------------------------------------------------------
-	ipcMain.handle("hide-cursor", () => {
+	ipcMain.handle("hide-cursor", async () => {
 		if (process.platform !== "win32") {
 			return { success: true };
 		}
 
-		return { success: hideCursor() };
+		return { success: await hideCursor() };
 	});
 
 	ipcMain.handle("get-shortcuts", async () => {

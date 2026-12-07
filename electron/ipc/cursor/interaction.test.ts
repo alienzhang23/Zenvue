@@ -1,19 +1,26 @@
+import { EventEmitter } from "node:events";
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+const { fork } = vi.hoisted(() => ({ fork: vi.fn() }));
 vi.mock("electron", () => ({
 	app: {
+		getAppPath: vi.fn(() => "/app"),
 		getPath: vi.fn(() => "/tmp"),
 		setPath: vi.fn(),
 		isReady: vi.fn(() => true),
 	},
+	utilityProcess: { fork },
 }));
 
+import { setIsCursorCaptureActive } from "../state";
 import {
 	repairBundledUiohookBinaryForCurrentArch,
 	shouldStartGlobalInteractionHook,
+	startInteractionCapture,
+	stopInteractionCapture,
 } from "./interaction";
 
 describe("shouldStartGlobalInteractionHook", () => {
@@ -24,6 +31,64 @@ describe("shouldStartGlobalInteractionHook", () => {
 	it("keeps global interaction capture enabled on Windows and Linux", () => {
 		expect(shouldStartGlobalInteractionHook("win32")).toBe(true);
 		expect(shouldStartGlobalInteractionHook("linux")).toBe(true);
+	});
+});
+
+describe.runIf(process.platform === "win32")("Windows interaction capture", () => {
+	afterEach(() => {
+		stopInteractionCapture();
+		setIsCursorCaptureActive(false);
+		vi.useRealTimers();
+		fork.mockReset();
+	});
+
+	it("stops without waiting for readiness or exit and ignores late input", async () => {
+		const child = Object.assign(new EventEmitter(), { kill: vi.fn() });
+		fork.mockReturnValue(child);
+		setIsCursorCaptureActive(true);
+
+		await startInteractionCapture();
+		expect(fork).toHaveBeenCalledWith(
+			path.join("/app", "electron", "ipc", "cursor", "windowsInteractionHook.cjs"),
+			[],
+			{ serviceName: "Zenvue input capture" },
+		);
+
+		stopInteractionCapture();
+		expect(child.kill).toHaveBeenCalledTimes(1);
+		expect(() =>
+			child.emit("message", { name: "mousedown", event: { x: 10, y: 10 } }),
+		).not.toThrow();
+		child.emit("spawn");
+		expect(child.kill).toHaveBeenCalledTimes(2);
+	});
+
+	it("terminates an unresponsive startup", async () => {
+		vi.useFakeTimers();
+		const child = Object.assign(new EventEmitter(), { kill: vi.fn() });
+		fork.mockReturnValue(child);
+		setIsCursorCaptureActive(true);
+
+		await startInteractionCapture();
+		child.emit("spawn");
+		await vi.advanceTimersByTimeAsync(5000);
+		expect(child.kill).toHaveBeenCalledTimes(1);
+	});
+
+	it("keeps a ready hook running until recording stops", async () => {
+		vi.useFakeTimers();
+		const child = Object.assign(new EventEmitter(), { kill: vi.fn() });
+		fork.mockReturnValue(child);
+		setIsCursorCaptureActive(true);
+
+		await startInteractionCapture();
+		child.emit("spawn");
+		child.emit("message", "ready");
+		await vi.advanceTimersByTimeAsync(5000);
+		expect(child.kill).not.toHaveBeenCalled();
+
+		stopInteractionCapture();
+		expect(child.kill).toHaveBeenCalledTimes(1);
 	});
 });
 

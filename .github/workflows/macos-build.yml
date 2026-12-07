@@ -21,7 +21,7 @@ permissions:
 jobs:
   macos:
     name: Build macOS DMG and ZIP
-    runs-on: macos-14
+    runs-on: macos-15
     timeout-minutes: 45
     env:
       WHISPER_RUNTIME_ARCHS: all

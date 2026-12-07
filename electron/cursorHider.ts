@@ -1,4 +1,7 @@
-import { spawnSync } from "node:child_process";
+import { execFile } from "node:child_process";
+import { promisify } from "node:util";
+
+const execFileAsync = promisify(execFile);
 
 const PY_HIDE_WIN = `
 import ctypes, sys
@@ -82,63 +85,59 @@ function getPowerShellCommand(show: boolean) {
 	].join(" ");
 }
 
-function runPythonSnippet(code: string) {
+async function runCursorCommand(executable: string, args: string[], timeout: number) {
+	try {
+		await execFileAsync(executable, args, { timeout, windowsHide: true });
+		return true;
+	} catch {
+		return false;
+	}
+}
+
+async function runPythonSnippet(code: string) {
 	for (const executable of ["python", "python3", "py"]) {
-		const result = spawnSync(executable, ["-c", code], { timeout: 5000 });
-		if (!result.error && result.status === 0) {
+		if (await runCursorCommand(executable, ["-c", code], 5000)) {
 			return true;
 		}
 	}
-
 	return false;
 }
 
 function runPowerShellSnippet(command: string) {
-	const result = spawnSync(
+	return runCursorCommand(
 		"powershell.exe",
 		["-NoProfile", "-NonInteractive", "-WindowStyle", "Hidden", "-Command", command],
-		{ timeout: 8000 },
+		8000,
 	);
-
-	return !result.error && result.status === 0;
 }
 
 let cursorHidden = false;
+let cursorOperation: Promise<boolean> | null = null;
+
+function setCursorHidden(hidden: boolean): Promise<boolean> {
+	if (process.platform !== "win32") return Promise.resolve(false);
+
+	const change = async () => {
+		if (cursorHidden === hidden) return false;
+		const success =
+			(await runPythonSnippet(hidden ? PY_HIDE_WIN : PY_SHOW_WIN)) ||
+			(await runPowerShellSnippet(getPowerShellCommand(!hidden)));
+		if (success) cursorHidden = hidden;
+		return success;
+	};
+	// A quick restart can ask to hide the cursor again while it is being restored.
+	const operation = cursorOperation ? cursorOperation.then(change) : change();
+	cursorOperation = operation;
+	void operation.then(() => {
+		if (cursorOperation === operation) cursorOperation = null;
+	});
+	return operation;
+}
 
 export function hideCursor() {
-	if (process.platform !== "win32" || cursorHidden) {
-		return false;
-	}
-
-	try {
-		const didHide =
-			runPythonSnippet(PY_HIDE_WIN) || runPowerShellSnippet(getPowerShellCommand(false));
-
-		if (didHide) {
-			cursorHidden = true;
-		}
-
-		return didHide;
-	} catch (error) {
-		console.error("[cursorHider] Failed to hide Windows cursor:", error);
-		return false;
-	}
+	return setCursorHidden(true);
 }
 
 export function showCursor() {
-	if (process.platform !== "win32" || !cursorHidden) {
-		return false;
-	}
-
-	try {
-		const didShow =
-			runPythonSnippet(PY_SHOW_WIN) || runPowerShellSnippet(getPowerShellCommand(true));
-		if (didShow) {
-			cursorHidden = false;
-		}
-		return didShow;
-	} catch (error) {
-		console.error("[cursorHider] Failed to show Windows cursor:", error);
-		return false;
-	}
+	return setCursorHidden(false);
 }
