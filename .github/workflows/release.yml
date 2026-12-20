@@ -1,0 +1,336 @@
+name: Release (Windows & macOS)
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Existing release tag to build and publish (e.g. v1.5.7)
+        required: true
+        type: string
+
+permissions:
+  contents: write
+
+jobs:
+  build-windows:
+    name: Build Windows x64 package
+    runs-on: windows-latest
+    timeout-minutes: 45
+    env:
+      CSC_IDENTITY_AUTO_DISCOVERY: "false"
+      RECORDLY_ALLOW_MISSING_CUDA_COMPOSITOR: "1"
+      VITE_RECORDLY_LOCAL_BUILD: "1"
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref }}
+
+      - name: Resolve release version
+        id: meta
+        shell: pwsh
+        run: |
+          $tag = if ("${{ github.event_name }}" -eq "workflow_dispatch") { "${{ inputs.tag }}" } else { "${{ github.ref_name }}" }
+          $pkg = Get-Content -Raw package.json | ConvertFrom-Json
+          $version = $pkg.version
+          "tag=$tag" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
+          "version=$version" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
+          Write-Host "Building Windows package for tag=$tag version=$version"
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Type-check
+        run: npm run typecheck
+
+      - name: Build renderer and Electron main
+        run: |
+          npx vite build --config vite.config.ts --mode enhanced
+          npm run normalize:electron-main-cjs
+          npm run smoke:electron-main-cjs
+        shell: pwsh
+
+      - name: Package Windows directory build
+        shell: pwsh
+        run: |
+          $version = "${{ steps.meta.outputs.version }}"
+          npx electron-builder --win --dir --config enhanced-builder.json "-c.directories.output=release/zenvue-$version" "-c.extraMetadata.version=$version"
+
+      - name: Verify packaged binaries
+        shell: pwsh
+        env:
+          PACKAGED_SMOKE_ARCH_TAGS: win32-x64
+          RECORDLY_ALLOW_MISSING_CUDA_COMPOSITOR: "1"
+        run: npm run smoke:packaged-binaries
+
+      - name: Archive Windows package
+        shell: pwsh
+        run: |
+          $version = "${{ steps.meta.outputs.version }}"
+          $unpacked = "release/zenvue-$version/win-unpacked"
+          if (-not (Test-Path "$unpacked/Zenvue.exe")) {
+            throw "Expected Zenvue.exe not found in $unpacked"
+          }
+          New-Item -ItemType Directory -Path "$unpacked/recordings" -Force | Out-Null
+          New-Item -ItemType Directory -Path "release-out" -Force | Out-Null
+          $zipPath = (Join-Path (Resolve-Path "release-out").Path "Zenvue-$version-windows-x64.zip")
+          if (Test-Path $zipPath) { Remove-Item $zipPath -Force }
+          7z a -tzip -mx=5 $zipPath "./$unpacked/*"
+          if ($LASTEXITCODE -ne 0) { throw "7z archive failed" }
+          7z t $zipPath
+          if ($LASTEXITCODE -ne 0) { throw "7z integrity test failed" }
+
+      - name: Upload Windows artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: zenvue-windows-packages
+          if-no-files-found: error
+          path: release-out/*.zip
+
+  build-macos:
+    name: Build macOS DMG and ZIP
+    runs-on: macos-15
+    timeout-minutes: 45
+    env:
+      WHISPER_RUNTIME_ARCHS: all
+      CSC_IDENTITY_AUTO_DISCOVERY: "false"
+      VITE_RECORDLY_LOCAL_BUILD: "1"
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref }}
+
+      - name: Resolve release version
+        id: meta
+        run: |
+          TAG="${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref_name }}"
+          VERSION="$(node -p "require('./package.json').version")"
+          echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
+          echo "version=${VERSION}" >> "$GITHUB_OUTPUT"
+          echo "Building macOS packages for tag=${TAG} version=${VERSION}"
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Type-check
+        run: npm run typecheck
+
+      - name: Test macOS packaging hook
+        run: node --test scripts/prepare-macos-package.test.cjs
+
+      - name: Build and package macOS
+        run: |
+          npm run build:platform-native-helpers
+          npx vite build --config vite.config.ts --mode enhanced
+          npm run normalize:electron-main-cjs
+          npm run smoke:electron-main-cjs
+          npx electron-builder --mac
+
+      - name: Verify macOS packages
+        run: |
+          PACKAGED_SMOKE_ARCH_TAGS=darwin-arm64,darwin-x64 npm run smoke:packaged-binaries
+          for arch in arm64 x64; do
+            hdiutil verify "release/Zenvue-${arch}.dmg"
+            unzip -t "release/Zenvue-${arch}.zip" > /dev/null
+          done
+
+      - name: Stage versioned macOS artifacts
+        run: |
+          VERSION="${{ steps.meta.outputs.version }}"
+          mkdir -p release-out
+          for arch in arm64 x64; do
+            cp "release/Zenvue-${arch}.dmg" "release-out/Zenvue-${VERSION}-macos-${arch}.dmg"
+            cp "release/Zenvue-${arch}.zip" "release-out/Zenvue-${VERSION}-macos-${arch}.zip"
+          done
+
+      - name: Upload macOS artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: zenvue-macos-packages
+          if-no-files-found: error
+          path: |
+            release-out/*.dmg
+            release-out/*.zip
+
+  publish-release:
+    name: Publish GitHub Release
+    needs: [build-windows, build-macos]
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: write
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref }}
+          fetch-depth: 0
+
+      - name: Resolve release version
+        id: meta
+        run: |
+          TAG="${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref_name }}"
+          VERSION="$(node -p "require('./package.json').version")"
+          echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
+          echo "version=${VERSION}" >> "$GITHUB_OUTPUT"
+          echo "Publishing tag=${TAG} version=${VERSION}"
+
+      - name: Download Windows artifacts
+        uses: actions/download-artifact@v4
+        with:
+          name: zenvue-windows-packages
+          path: dist-release
+
+      - name: Download macOS artifacts
+        uses: actions/download-artifact@v4
+        with:
+          name: zenvue-macos-packages
+          path: dist-release
+
+      - name: Create source archive and checksums
+        run: |
+          VERSION="${{ steps.meta.outputs.version }}"
+          git archive --format=zip --prefix="Zenvue-${VERSION}-source/" --output="dist-release/Zenvue-${VERSION}-source.zip" HEAD
+          if [ -f "docs/README-macOS-zh-CN.md" ]; then
+            cp "docs/README-macOS-zh-CN.md" "dist-release/README-macOS-zh-CN.md"
+          fi
+          cd dist-release
+          for file in \
+            "Zenvue-${VERSION}-windows-x64.zip" \
+            "Zenvue-${VERSION}-macos-arm64.dmg" \
+            "Zenvue-${VERSION}-macos-x64.dmg" \
+            "Zenvue-${VERSION}-macos-arm64.zip" \
+            "Zenvue-${VERSION}-macos-x64.zip" \
+            "Zenvue-${VERSION}-source.zip"; do
+            test -s "$file"
+          done
+          sha256sum $(ls -1 | sort) > SHA256SUMS.txt
+          cat SHA256SUMS.txt
+
+      - name: Create, upload, verify, and publish release
+        uses: actions/github-script@v7
+        env:
+          RELEASE_TAG: ${{ steps.meta.outputs.tag }}
+          RELEASE_VERSION: ${{ steps.meta.outputs.version }}
+        with:
+          script: |
+            const fs = require("fs");
+            const path = require("path");
+            const repo = context.repo;
+            const tag = process.env.RELEASE_TAG;
+            const version = process.env.RELEASE_VERSION;
+            const runUrl = `${context.serverUrl}/${repo.owner}/${repo.repo}/actions/runs/${context.runId}`;
+
+            let body = "";
+            const notesPath = path.join("docs", "release-notes", `${tag}.md`);
+            if (fs.existsSync(notesPath)) {
+              body = fs.readFileSync(notesPath, "utf8").trim();
+            } else {
+              const generated = await github.rest.repos.generateReleaseNotes({
+                ...repo,
+                tag_name: tag,
+                target_commitish: context.sha,
+              });
+              body = generated.data.body.trim();
+            }
+            body += `\n\n[GitHub Actions 构建与检查记录](${runUrl})\n`;
+
+            let release;
+            try {
+              const existing = await github.rest.repos.getReleaseByTag({ ...repo, tag });
+              if (!existing.data.draft) {
+                throw new Error(`Refusing to overwrite already published release for tag ${tag}`);
+              }
+              release = existing.data;
+            } catch (error) {
+              if (error.status !== 404) throw error;
+              const drafts = await github.paginate(github.rest.repos.listReleases, { ...repo });
+              const existingDraft = drafts.find((entry) => entry.draft && entry.tag_name === tag);
+              if (existingDraft) {
+                release = existingDraft;
+              } else {
+                const created = await github.rest.repos.createRelease({
+                  ...repo,
+                  tag_name: tag,
+                  target_commitish: context.sha,
+                  name: `Zenvue ${version}`,
+                  body,
+                  draft: true,
+                  prerelease: false,
+                });
+                release = created.data;
+              }
+            }
+
+            if (release.draft) {
+              const updatedDraft = await github.rest.repos.updateRelease({
+                ...repo,
+                release_id: release.id,
+                name: `Zenvue ${version}`,
+                body,
+              });
+              release = updatedDraft.data;
+            }
+
+            const releaseDir = path.resolve("dist-release");
+            const files = fs.readdirSync(releaseDir).sort();
+            const existingAssets = await github.paginate(github.rest.repos.listReleaseAssets, {
+              ...repo,
+              release_id: release.id,
+            });
+
+            for (const name of files) {
+              const filePath = path.join(releaseDir, name);
+              const size = fs.statSync(filePath).size;
+              for (const stale of existingAssets.filter((asset) => asset.name === name)) {
+                await github.rest.repos.deleteReleaseAsset({ ...repo, asset_id: stale.id });
+              }
+              const contentType = name.endsWith(".zip")
+                ? "application/zip"
+                : name.endsWith(".md")
+                  ? "text/markdown; charset=utf-8"
+                  : name.endsWith(".txt")
+                    ? "text/plain; charset=utf-8"
+                    : "application/octet-stream";
+              console.log(`Uploading ${name} (${size} bytes)`);
+              const uploaded = await github.rest.repos.uploadReleaseAsset({
+                ...repo,
+                release_id: release.id,
+                name,
+                data: fs.readFileSync(filePath),
+                headers: { "content-type": contentType },
+              });
+              if (uploaded.data.state !== "uploaded" || uploaded.data.size !== size) {
+                throw new Error(`Upload verification failed for ${name}`);
+              }
+            }
+
+            const published = await github.rest.repos.updateRelease({
+              ...repo,
+              release_id: release.id,
+              tag_name: tag,
+              draft: false,
+              make_latest: "true",
+            });
+
+            console.log(`Published release: ${published.data.html_url}`);
+            await core.summary
+              .addHeading(`Zenvue ${version} published`)
+              .addLink("Open GitHub Release", published.data.html_url)
+              .write();

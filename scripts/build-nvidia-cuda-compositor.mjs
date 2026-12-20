@@ -58,6 +58,14 @@ function fallbackToBundledHelperOrExit(reason) {
 		process.exit(0);
 	}
 
+	if (process.env.RECORDLY_ALLOW_MISSING_CUDA_COMPOSITOR === "1") {
+		console.warn(`[build-nvidia-cuda-compositor] ${reason}`);
+		console.warn(
+			"[build-nvidia-cuda-compositor] RECORDLY_ALLOW_MISSING_CUDA_COMPOSITOR=1 is set; continuing without the optional NVIDIA CUDA compositor helper.",
+		);
+		process.exit(0);
+	}
+
 	console.error(`[build-nvidia-cuda-compositor] ${reason}`);
 	console.error(
 		"[build-nvidia-cuda-compositor] No bundled helper is available; install CUDA Toolkit + NVIDIA Video Codec SDK or provide a staged helper.",
