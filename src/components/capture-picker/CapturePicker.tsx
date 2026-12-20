@@ -358,7 +358,7 @@ export function CapturePicker() {
 							? "0 0 0 100vmax rgba(0,0,0,0.45)"
 							: "0 0 0 100vmax rgba(0,0,0,0.38)",
 						outline: selected ? "2px solid #facc15" : "2px solid #0a84ff",
-						outlineOffset: -2,
+						outlineOffset: selected || target.kind === "area" ? 2 : -2,
 					}}
 				>
 					{target.kind === "area" &&

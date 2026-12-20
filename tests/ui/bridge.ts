@@ -19,6 +19,7 @@ export async function installDesktopBridge(
 			electronAPI: {
 				getAppSetting: (key: string) =>
 					key === "recordly.onboarding.v1.seen" ? true : null,
+				beginRecordingStartup: async () => undefined,
 				finishRecordingStartup: async () => undefined,
 				showProjectDashboard: async () => {
 					document.documentElement.dataset.dashboardOpened = "true";
@@ -131,6 +132,10 @@ export async function installDesktopBridge(
 				selectSource: success,
 				onSelectedSourceChanged: subscribe,
 				getRecordingsDirectory: async () => ({ success: true, path: "/recordings" }),
+				getProjectsDirectory: async () => ({
+					success: true,
+					path: "/recordings/Projects",
+				}),
 				getHudOverlayMousePassthroughSupported: async () => ({
 					success: true,
 					supported: true,

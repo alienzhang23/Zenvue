@@ -52,6 +52,7 @@ playwright-report/
 
 # Personal roadmap (local only)
 /todoList.md
+/recordings/
 
 # Secrets and local environment overrides
 .env

@@ -1,4 +1,5 @@
 import fs from "node:fs";
+import { resolveDefaultRecordingsDir } from "./defaultRecordingsDir";
 import { resolveZenvueProfile } from "./zenvueProfile";
 import path from "node:path";
 import { app } from "electron";
@@ -21,5 +22,20 @@ if (process.env["VITE_DEV_SERVER_URL"]) {
 	}
 }
 
+function getExePathSafely(): string {
+	try {
+		return app.getPath("exe");
+	} catch {
+		return "";
+	}
+}
+
 export const USER_DATA_PATH = app.getPath("userData");
-export const RECORDINGS_DIR = path.join(USER_DATA_PATH, "recordings");
+export const RECORDINGS_DIR = resolveDefaultRecordingsDir({
+	isPackaged: app.isPackaged === true,
+	isDevServer: Boolean(process.env["VITE_DEV_SERVER_URL"]),
+	platform: process.platform,
+	exePath: getExePathSafely(),
+	appPath: typeof app.getAppPath === "function" ? app.getAppPath() : "",
+	userDataPath: USER_DATA_PATH,
+});

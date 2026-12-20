@@ -1897,6 +1897,7 @@ export function useScreenRecorder(): UseScreenRecorderReturn {
 			}
 
 			if (startWasCancelled()) return;
+			await window.electronAPI?.beginRecordingStartup?.();
 			const browserCursorPolicy = resolveBrowserCaptureCursorPolicy({
 				nativeWindowsCaptureStartFailed,
 			});

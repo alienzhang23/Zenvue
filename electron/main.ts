@@ -9,7 +9,6 @@ import { stopCursorCapture } from "./ipc/cursor/telemetry";
 import { resolveDisplayMediaSource } from "./ipc/register/sourceMapping";
 import { createSaveBeforeCloseController } from "./saveBeforeClose";
 import { clearRecordingTrashUndo } from "./ipc/recording/library";
-import fs from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import {
@@ -27,7 +26,7 @@ import {
 	systemPreferences,
 	Tray,
 } from "electron";
-import { RECORDINGS_DIR } from "./appPaths";
+import { getRecordingsDir } from "./ipc/utils";
 import { createAuthCallbackController } from "./authCallback";
 import { showCursor } from "./cursorHider";
 import { getGpuSwitches } from "./gpuSwitches";
@@ -130,8 +129,8 @@ configureGpuAccelerationSwitches();
 
 async function ensureRecordingsDir() {
 	try {
-		await fs.mkdir(RECORDINGS_DIR, { recursive: true });
-		console.log("RECORDINGS_DIR:", RECORDINGS_DIR);
+		const recordingsDir = await getRecordingsDir();
+		console.log("RECORDINGS_DIR:", recordingsDir);
 		console.log("User Data Path:", app.getPath("userData"));
 	} catch (error) {
 		console.error("Failed to create recordings directory:", error);

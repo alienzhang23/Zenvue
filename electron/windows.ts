@@ -1,3 +1,4 @@
+import { AREA_BORDER_WIDTH_PX, computeAreaBorderLayout } from "./areaRecordingBorder";
 import { protectRecordingControls } from "./recordingSafety";
 import { createConfirmedSelectionCancellation } from "./confirmedSelectionCancellation";
 import { resolveEditorStartupView } from "./editorStartupView";
@@ -241,6 +242,9 @@ export function beginHudCaptureProtection(options?: { directWindowCapture?: bool
 	reassertHudOverlayCaptureProtection();
 	getHudOverlayWindow()?.showInactive();
 }
+ipcMain.handle("begin-recording-startup", () => {
+	beginHudCaptureProtection();
+});
 ipcMain.handle("finish-recording-startup", () => {
 	hudCaptureStarting = false;
 	updateConfirmedSelectionState();
@@ -1401,11 +1405,17 @@ export function showAreaRecordingBorder(area: {
 		return;
 	const viewport = JSON.stringify([left, top, right, bottom]);
 	const hintDisplay = screen.getDisplayMatching(area).bounds;
+	const layout = computeAreaBorderLayout(area, { left, top, right, bottom });
 	const style = {
-		"--x": `${area.x - left}px`,
-		"--y": `${area.y - top}px`,
-		"--w": `${area.width}px`,
-		"--h": `${area.height}px`,
+		"--clear-left": `${layout.clear.left}px`,
+		"--clear-top": `${layout.clear.top}px`,
+		"--clear-right": `${layout.clear.right}px`,
+		"--clear-bottom": `${layout.clear.bottom}px`,
+		"--clear-h": `${layout.clear.height}px`,
+		"--border-x": `${layout.border.left}px`,
+		"--border-y": `${layout.border.top}px`,
+		"--border-w": `${layout.border.width}px`,
+		"--border-h": `${layout.border.height}px`,
 		"--hint-x": `${hintDisplay.x - left + hintDisplay.width / 2}px`,
 		"--hint-y": `${hintDisplay.y - top + 32}px`,
 		"--hint-width": `${Math.max(200, hintDisplay.width - 48)}px`,
@@ -1475,11 +1485,11 @@ html,body{margin:0;height:100%;background:transparent;overflow:hidden}
 div{position:fixed;pointer-events:none;box-sizing:border-box}
 .shade,.border{display:var(--geometry-display,block)}
 .shade{background:rgba(0,0,0,.45)}
-.top{left:0;right:0;top:0;height:max(0px,var(--y))}
-.bottom{left:0;right:0;top:calc(var(--y) + var(--h));bottom:0}
-.left{left:0;top:var(--y);width:max(0px,var(--x));height:var(--h)}
-.right{left:calc(var(--x) + var(--w));right:0;top:var(--y);height:var(--h)}
-.border{left:var(--x);top:var(--y);width:var(--w);height:var(--h);border:2px solid #facc15}
+.top{left:0;right:0;top:0;height:var(--clear-top)}
+.bottom{left:0;right:0;top:var(--clear-bottom);bottom:0}
+.left{left:0;top:var(--clear-top);width:var(--clear-left);height:var(--clear-h)}
+.right{left:var(--clear-right);right:0;top:var(--clear-top);height:var(--clear-h)}
+.border{left:var(--border-x);top:var(--border-y);width:var(--border-w);height:var(--border-h);border:${AREA_BORDER_WIDTH_PX}px solid #facc15}
 .selection-hint{display:var(--hint-display,none);left:var(--hint-x);top:var(--hint-y);transform:translateX(-50%);max-width:var(--hint-width);padding:16px 28px;border:2px solid #facc15;border-radius:16px;background:rgba(0,0,0,.95);color:white;font:600 20px/1.5 "Segoe UI","Microsoft YaHei",sans-serif;text-align:center;box-shadow:0 8px 32px #0006;z-index:2}
 </style></head><body><div class="shade top"></div><div class="shade bottom"></div><div class="shade left"></div><div class="shade right"></div><div class="border"></div><div class="selection-hint" role="status">录制区域已选定 · 按 Esc 退出选择 · 点击浮窗开始录制</div></body></html>`;
 	void win

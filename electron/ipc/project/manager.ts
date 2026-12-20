@@ -18,9 +18,11 @@ import {
 	RECENT_PROJECTS_FILE,
 	RECORDINGS_SETTINGS_FILE,
 } from "../constants";
+import { getSharedRecordingSettingsStore } from "../settings/recordingPreferencesStore";
 import {
 	approvedLocalReadPaths,
 	currentProjectPath,
+	customRecordingsDir,
 	setCurrentProjectPath,
 	setCurrentRecordingSession,
 	setCurrentVideoPath,
@@ -57,6 +59,7 @@ export function isPathInsideDirectory(candidatePath: string, directoryPath: stri
 export function isAllowedLocalReadPath(candidatePath: string) {
 	const allowedPrefixes = [
 		RECORDINGS_DIR,
+		...(customRecordingsDir ? [customRecordingsDir] : []),
 		USER_DATA_PATH,
 		getAssetRootPath(),
 		app.getPath("temp"),
@@ -250,13 +253,12 @@ export async function getProjectsDir() {
 }
 
 export async function persistRecordingsDirectorySetting(nextDir: string) {
-	setCustomRecordingsDir(path.resolve(nextDir));
+	const resolvedDir = path.resolve(nextDir);
+	setCustomRecordingsDir(resolvedDir);
 	setRecordingsDirLoaded(true);
-	await fs.writeFile(
-		RECORDINGS_SETTINGS_FILE,
-		JSON.stringify({ recordingsDir: path.resolve(nextDir) }, null, 2),
-		"utf-8",
-	);
+	await getSharedRecordingSettingsStore(RECORDINGS_SETTINGS_FILE).update({
+		recordingsDir: resolvedDir,
+	});
 }
 
 export function hasProjectFileExtension(filePath: string) {

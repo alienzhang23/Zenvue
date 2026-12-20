@@ -365,4 +365,34 @@ describe("local media path policy", () => {
 			code: "ENOENT",
 		});
 	});
+
+	it("preserves device preferences when persisting a custom recordings directory and allows reading from it", async () => {
+		const customDir = path.join(tempRoot, "CustomRecordings");
+		const customVideo = path.join(customDir, "recording-1.mp4");
+		await fs.mkdir(customDir, { recursive: true });
+		await fs.writeFile(customVideo, "video-bytes");
+
+		const { RECORDINGS_SETTINGS_FILE } = await import("../constants");
+		const { getSharedRecordingSettingsStore } = await import(
+			"../settings/recordingPreferencesStore"
+		);
+		const store = getSharedRecordingSettingsStore(RECORDINGS_SETTINGS_FILE);
+		await store.update({
+			webcamDeviceId: "cam-1",
+			microphoneEnabled: false,
+			systemAudioEnabled: true,
+		});
+
+		const manager = await import("./manager");
+		await manager.persistRecordingsDirectorySetting(customDir);
+
+		await expect(store.read()).resolves.toEqual({
+			webcamDeviceId: "cam-1",
+			microphoneEnabled: false,
+			systemAudioEnabled: true,
+			recordingsDir: path.resolve(customDir),
+		});
+		expect(manager.isAllowedLocalReadPath(customVideo)).toBe(true);
+		await expect(manager.isAllowedLocalMediaPath(customVideo)).resolves.toBe(true);
+	});
 });

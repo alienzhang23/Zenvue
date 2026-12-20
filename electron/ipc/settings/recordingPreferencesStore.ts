@@ -1,4 +1,5 @@
 import fs from "node:fs/promises";
+import path from "node:path";
 import { parseJsonWithByteOrderMark } from "../utils";
 
 export interface RecordingPreferencesPatch {
@@ -7,6 +8,7 @@ export interface RecordingPreferencesPatch {
 	systemAudioEnabled?: boolean;
 	webcamEnabled?: boolean;
 	webcamDeviceId?: string;
+	recordingsDir?: string;
 }
 
 export function createRecordingPreferencesStore(filePath: string) {
@@ -32,6 +34,7 @@ export function createRecordingPreferencesStore(filePath: string) {
 		async update(patch: RecordingPreferencesPatch): Promise<void> {
 			const operation = operationQueue.then(async () => {
 				const existing = await readFile();
+				await fs.mkdir(path.dirname(filePath), { recursive: true });
 				await fs.writeFile(
 					filePath,
 					JSON.stringify({ ...existing, ...patch }, null, 2),
@@ -42,4 +45,18 @@ export function createRecordingPreferencesStore(filePath: string) {
 			await operation;
 		},
 	};
+}
+
+const sharedStores = new Map<string, ReturnType<typeof createRecordingPreferencesStore>>();
+
+/** Share one serialized queue per settings file so directory and device preferences never clobber each other. */
+export function getSharedRecordingSettingsStore(filePath: string) {
+	const resolvedPath = path.resolve(filePath);
+	const existing = sharedStores.get(resolvedPath);
+	if (existing) {
+		return existing;
+	}
+	const store = createRecordingPreferencesStore(resolvedPath);
+	sharedStores.set(resolvedPath, store);
+	return store;
 }

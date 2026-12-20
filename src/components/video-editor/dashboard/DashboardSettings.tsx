@@ -28,12 +28,16 @@ export function DashboardSettings({ onImportFile }: { onImportFile: () => Promis
 		let active = true;
 		void Promise.all([
 			window.electronAPI.getRecordingsDirectory(),
+			window.electronAPI.getProjectsDirectory?.() ?? Promise.resolve(null),
 			window.electronAPI.getHudOverlayCaptureProtection(),
 			window.electronAPI.getPlatform(),
 		])
-			.then(([directory, protection, platform]) => {
+			.then(([directory, projectsDirectory, protection, platform]) => {
 				if (!active) return;
 				if (directory.success) setRecordings(directory.path);
+				if (projectsDirectory?.success && projectsDirectory.path) {
+					setDirectory(projectsDirectory.path);
+				}
 				if (protection.success) setHideHud(protection.enabled);
 				setCaptureSupported(supportsHudCaptureProtection(platform));
 			})
@@ -78,7 +82,7 @@ export function DashboardSettings({ onImportFile }: { onImportFile: () => Promis
 						title="录制文件夹"
 						description={
 							<span className="block truncate" title={recordings}>
-								{recordings}
+								{recordings || "录制视频与草稿项目（Projects）保存在此目录。"}
 							</span>
 						}
 					>
@@ -94,6 +98,11 @@ export function DashboardSettings({ onImportFile }: { onImportFile: () => Promis
 									if (!result.success || !result.path)
 										throw Error("Could not change recordings folder");
 									setRecordings(result.path);
+									const projectsResult =
+										await window.electronAPI.getProjectsDirectory?.();
+									if (projectsResult?.success && projectsResult.path) {
+										setDirectory(projectsResult.path);
+									}
 								})
 							}
 						>
